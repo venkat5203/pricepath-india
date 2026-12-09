@@ -218,16 +218,19 @@ export default async function handler(request, response) {
           { role: "user", content: currentPrompt },
         ],
         max_output_tokens: 650,
-        temperature: 0.2,
         store: false,
       }),
       signal: AbortSignal.timeout(35000),
     });
     const payload = await aiResponse.json().catch(() => ({}));
     if (!aiResponse.ok) {
+      const providerMessage = clean(payload?.error?.message || payload?.message || "No provider detail returned.", 360);
+      console.error("PRICEPATH_AI_GATEWAY_REJECTED", aiResponse.status, providerMessage);
       return response.status(200).json({
         mode: "ai_error",
         aiAvailable: false,
+        gatewayStatus: aiResponse.status,
+        gatewayError: clean(payload?.error?.code || payload?.error?.type || "provider_rejected", 80),
         answer: fallback + "\n\nThe AI explanation service could not answer this request just now. The verified price comparison above remains available.",
         sources,
         evidence,
@@ -243,7 +246,8 @@ export default async function handler(request, response) {
       sources,
       evidence,
     });
-  } catch (_error) {
+  } catch (gatewayError) {
+    console.error("PRICEPATH_AI_GATEWAY_FAILURE", gatewayError?.name || "Error", clean(gatewayError?.message || "Unknown gateway failure.", 300));
     return response.status(200).json({
       mode: "ai_error",
       aiAvailable: false,
