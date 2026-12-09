@@ -116,8 +116,10 @@ class CedaPortalSource:
 
         catalogue: dict[str, int] = {}
         for row in commodity_rows:
-            name = str(row.get("name") or "").strip()
-            identifier = row.get("id")
+            # The live v1 response uses commodity_id/commodity_name, while
+            # the interactive documentation example shows id/name.
+            name = str(row.get("commodity_name") or row.get("name") or "").strip()
+            identifier = row.get("commodity_id", row.get("id"))
             if name and identifier is not None:
                 catalogue[name.casefold()] = int(identifier)
 

@@ -27,12 +27,12 @@ class FakeSession:
     def get(self, url, params=None, timeout=None):
         self.gets.append((url, params))
         if url.endswith("/agmarknet/commodities"):
-            return FakeResponse({"commodities": [
-                {"id": 19, "name": "Onion"},
-                {"id": 20, "name": "Tomato"},
-                {"id": 21, "name": "Potato"},
-                {"id": 22, "name": "Rice"},
-            ]})
+            return FakeResponse({"output": {"commodities": [
+                {"commodity_id": 19, "commodity_name": "Onion"},
+                {"commodity_id": 20, "commodity_name": "Tomato"},
+                {"commodity_id": 21, "commodity_name": "Potato"},
+                {"commodity_id": 22, "commodity_name": "Rice"},
+            ]}})
         if url.endswith("/agmarknet/geographies"):
             if not params or params.get("commodity_id") not in {19, 20, 21, 22}:
                 return FakeResponse({"geographies": []})
@@ -144,15 +144,15 @@ def test_current_ceda_api_keeps_arrival_quantity_separate_and_unconverted(monkey
 @pytest.mark.parametrize(
     "payload",
     [
-        {"output": [{"id": 19, "name": "Onion"}]},
-        {"output": {"commodities": [{"id": 19, "name": "Onion"}]}},
-        {"output": '{"commodities":[{"id":19,"name":"Onion"}]}'},
-        {"commodities": [{"id": 19, "name": "Onion"}]},
+        {"output": [{"commodity_id": 19, "commodity_name": "Onion"}]},
+        {"output": {"commodities": [{"commodity_id": 19, "commodity_name": "Onion"}]}},
+        {"output": '{"commodities":[{"commodity_id":19,"commodity_name":"Onion"}]}'},
+        {"commodities": [{"commodity_id": 19, "commodity_name": "Onion"}]},
     ],
 )
 def test_ceda_data_parser_unwraps_gateway_output(payload):
     assert CedaPortalSource._data(payload, "commodities") == [
-        {"id": 19, "name": "Onion"}
+        {"commodity_id": 19, "commodity_name": "Onion"}
     ]
 
 
