@@ -33,3 +33,7 @@ services:
         value: https://api.ceda.ashoka.edu.in/v1
       - key: CEDA_API_KEY
         sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-5.4-mini

@@ -17,9 +17,11 @@ PRICEPATH investigates the path from upstream market prices to retail prices and
 - Provides an exploratory asymmetric pass-through regression when at least 30 matched observations exist.
 - Calculates user-defined household-basket cost differences.
 - Generates rule-based alerts and investigation recommendations.
-- Offers optional local Ollama explanations; deterministic evidence-constrained explanations are used when Ollama is disabled or unavailable.
+- Opens with a shopper-first question box: people ask why a food price changed in ordinary language; charts, detailed rows and source operations are kept in an optional research view.
+- Builds a compact evidence packet from the selected price series, closely matched wholesale signals and exact-area mandi arrivals. The answer must say when the records are stale or insufficient.
+- Offers hosted OpenAI Responses API explanations when `OPENAI_API_KEY` is configured, optional local Ollama for development, and a deterministic evidence summary as a clearly labelled fallback. The AI is not allowed to invent weather, transport, demand or other causes that are not in the evidence.
 - Includes an explicitly labelled synthetic data generator and event simulator for testing the event-driven path without pretending that generated records are real market observations.
-- Serves a FastAPI API, a human-readable browser dashboard and a Streamlit research view. The browser sync interaction returns immediately and reports each source's progress.
+- Serves a FastAPI API, a simple consumer-facing browser experience and a separate research view. The browser sync interaction returns immediately and reports each source's progress.
 
 ## Important analytical guardrails
 
@@ -78,9 +80,13 @@ DoCA retail + wholesale pages           CEDA / AGMARKNET API
                              |
              Proposed investigation + audit trail
                              |
-             FastAPI JSON service + Streamlit UI
+             FastAPI JSON service + browser UI
                              |
-                Optional local Ollama explanation
+                 Shopper question endpoint
+                             |
+          OpenAI Responses / local Ollama / fallback
+                             |
+             Optional Streamlit research view
 
       Separate synthetic event simulator (all rows labelled SIMULATED)
 ```
@@ -252,7 +258,7 @@ pytest -q
 | GET | `/market-arrivals` | Market-arrival quantities stored separately from prices |
 | GET | `/analytics/spreads` | Matched retail/wholesale differences |
 | GET | `/analytics/asymmetry` | Exploratory pass-through regression |
-| GET | `/analytics/explain` | Evidence-constrained deterministic or local Ollama explanation |
+| GET | `/analytics/explain` | Plain-language price answer using matched evidence; OpenAI, local Ollama or clearly labelled fallback |
 | POST | `/analytics/basket` | User-defined basket expenditure comparison |
 | POST | `/sync` | Queue a public-source refresh and return immediately (202); one active job and a 10-minute cooldown are enforced |
 | GET | `/sync/status/{sync_id}` | Show per-source queued/running/success/failed status, row counts and observation dates |
@@ -264,9 +270,11 @@ pytest -q
 | GET | `/metrics` | Record counts, failed runs, quality issues and mean ingestion duration |
 | GET | `/quality/issues` | Data-quality exceptions |
 
-### Optional local AI explanations (no paid API)
+### Hosted AI explanations
 
-Install [Ollama](https://ollama.com/), pull a small local model (for example `ollama pull llama3.2:3b`), then set `OLLAMA_ENABLED=true` in `.env`. PRICEPATH will call the local Ollama server. If the model is unavailable or times out, it falls back to a deterministic explanation that does not invent causes.
+For the hosted app, add `OPENAI_API_KEY` to the Render API service environment. Keep it on the backend only; never place it in Vercel browser variables, JavaScript, GitHub or `.env.example`. `OPENAI_MODEL` defaults to `gpt-5.4-mini` and can be changed in Render. Each shopper question can call the model and may incur API usage charges under the API account. The app sends only the selected evidence packet and the shopper's question; the model is instructed to write a short answer and not invent causes. If the key is absent or the AI request fails, the app shows a factual, rule-based summary and labels it as such.
+
+For local development, install [Ollama](https://ollama.com/), pull a small local model (for example `ollama pull llama3.2:3b`), then set `OLLAMA_ENABLED=true` in `.env`. This local option is not used by the hosted Render service.
 
 See [the research methodology](docs/RESEARCH_METHODOLOGY.md) for hypotheses, metrics, matching rules and statistical guardrails, [the development roadmap](docs/DEVELOPMENT_ROADMAP.md) for staged releases, and [the v0.2 update guide](docs/V0.2_UPDATE_GUIDE.md) for upgrade and source-verification commands.
 
@@ -294,10 +302,12 @@ This project code is intended as a portfolio/research scaffold. Check each sourc
 - DoCA report parsing rejects missing report dates or historical date anchors instead of substituting approximate dates.
 - The Streamlit dashboard displays source-level date coverage, market arrivals and pair-matchability.
 
-### Current v0.5 work
+### Current v0.6 work
 
 - Adds the bearer-authenticated CEDA Data Portal v1 connector for Telangana district-level price and quantity records; the legacy public API remains the fallback when the key is absent.
 - Adds immediate-return background sync jobs and `GET /sync/status/{sync_id}` so the browser can show each source as queued, running, successful or failed with saved-row counts and observation dates.
+- Starts a consumer-first browser experience with natural-language price questions; the analyst dashboard remains available under Research view.
+- Adds a backend-only OpenAI Responses API adapter, a per-client question limit and an evidence-only prompt. AI remains off until `OPENAI_API_KEY` is added to Render.
 - Reworks the browser dashboard with a forest-green, terracotta, harvest-gold and muted-plum research palette, plain-language definitions for retail/wholesale/mandi observations, and an independent unit filter.
 - Keeps CEDA v1 source units unconverted until the provider declares them; a separate unit view prevents mixing unknown values with normalized ₹/kg lines.
 - CEDA API keys are stored only in the Render service environment as `CEDA_API_KEY`; they are never sent to Vercel or browser code.

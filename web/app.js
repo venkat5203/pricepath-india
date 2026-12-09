@@ -4,7 +4,9 @@ const state = {
   commodity: "",
   unit: "",
   rows: [],
+  filters: { commodities: [], geographies: [] },
   activeSync: null,
+  researchLoaded: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -468,7 +470,10 @@ async function refresh() {
       request("/analytics/coverage"),
       request("/sources/runs?limit=20"),
     ]);
+    state.filters = filters;
+    populateQuestionFilters(filters);
     metrics(health, stats, alerts);
+    state.researchLoaded = true;
     spreads(spreadRows);
     matchability(matchReport);
     coverage(coverageReport);
@@ -513,9 +518,251 @@ window.addEventListener("resize", () => {
 (async () => {
   try {
     await config();
-    await refresh();
+    // The consumer homepage only loads the commodity and area names it needs.
+    // Charts, source runs and data-quality reports load only when Research view opens.
+    const filters = await request("/filters");
+    state.filters = filters;
+    populateQuestionFilters(filters);
   } catch (error) {
-    apiState("Configuration error", "error");
-    notice(error.message, "warning");
+    showAskNotice("PRICEPATH could not connect to its price data service. Please try again later.");
   }
 })();
+
+$("researchView").addEventListener("toggle", () => {
+  if ($("researchView").open && !state.researchLoaded) {
+    refresh();
+  }
+});
+
+// Shopper-first PRICEPATH question flow
+function populateQuestionFilters(filters) {
+  const select = $("questionLocation");
+  if (!select) return;
+  const current = select.value;
+  const geographies = (filters.geographies || []).filter((name) => !/^SIMULATED\b/i.test(name));
+  select.innerHTML = '<option value="">Best available area</option>' + geographies.map((name) =>
+    '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>"
+  ).join("");
+  if (current && geographies.includes(current)) {
+    select.value = current;
+  } else {
+    select.value = geographies.includes("India") ? "India"
+      : (geographies.find((name) => /telangana/i.test(name)) || "");
+  }
+}
+
+function showAskNotice(message, kind = "warning") {
+  const target = $("askNotice");
+  target.hidden = false;
+  target.className = "ask-notice" + (kind === "success" ? " success" : "");
+  target.textContent = message;
+}
+
+function findQuestionCommodity(question) {
+  const candidates = (state.filters.commodities || []).slice().sort((a, b) => b.length - a.length);
+  return candidates.find((name) => {
+    const aliases = [
+      name.replace(/\s*\([^)]*\)/g, ""),
+      ...Array.from(name.matchAll(/\(([^)]+)\)/g), (match) => match[1]),
+    ].map((value) => value.trim()).filter(Boolean);
+
+    return aliases.some((alias) => {
+      const words = alias.toLocaleLowerCase("en-IN").split(/\s+/);
+      const last = words.pop();
+      if (!last) return false;
+      const plural = last.endsWith("o") ? "(?:es|s)?" : "s?";
+      const phrase = [...words, last + plural].join("\\s+");
+      return new RegExp("\\b" + phrase + "\\b", "i").test(question);
+    });
+  });
+}
+
+const COMMON_INDIAN_PLACES = [
+  "Hyderabad", "Secunderabad", "Warangal", "Nizamabad", "Karimnagar", "Khammam", "Nalgonda",
+  "Mahbubnagar", "Adilabad", "Siddipet", "Suryapet", "Vijayawada", "Visakhapatnam", "Vizag",
+  "Tirupati", "Guntur", "Kurnool", "Nellore", "Bengaluru", "Bangalore", "Mysuru", "Mysore",
+  "Mumbai", "Pune", "Nagpur", "Nashik", "New Delhi", "Delhi", "Chennai", "Kolkata",
+  "Ahmedabad", "Surat", "Jaipur", "Lucknow", "Kanpur", "Bhopal", "Indore", "Kochi",
+  "Thiruvananthapuram", "Coimbatore", "Guwahati", "Bhubaneswar", "Patna", "Ranchi",
+  "Telangana", "Andhra Pradesh", "Karnataka", "Maharashtra", "Tamil Nadu", "Kerala",
+  "Gujarat", "Rajasthan", "Uttar Pradesh", "Madhya Pradesh", "West Bengal"
+];
+
+function findQuestionGeography(question) {
+  const normalized = question.toLocaleLowerCase("en-IN");
+  const candidates = (state.filters.geographies || [])
+    .filter((name) => !/^SIMULATED\b/i.test(name))
+    .slice()
+    .sort((a, b) => b.length - a.length);
+
+  // Resolve a named city/state before looking at a broader country name.
+  const mentionedPlace = COMMON_INDIAN_PLACES
+    .slice()
+    .sort((a, b) => b.length - a.length)
+    .find((place) =>
+      ["in ", "near ", "around ", "at ", "for ", "from "].some((prefix) =>
+        normalized.includes(prefix + place.toLocaleLowerCase("en-IN"))
+      ) || normalized.includes(", " + place.toLocaleLowerCase("en-IN"))
+    );
+
+  if (mentionedPlace) {
+    const placeMatches = candidates.filter((name) => {
+      const parts = name.split(",").map((part) => part.trim().toLocaleLowerCase("en-IN"));
+      return name.toLocaleLowerCase("en-IN") === mentionedPlace.toLocaleLowerCase("en-IN")
+        || parts.slice(1).includes(mentionedPlace.toLocaleLowerCase("en-IN"));
+    });
+    return placeMatches.length === 1 ? placeMatches[0] : "__unmatched_location__";
+  }
+
+  const matchingGeographies = candidates.filter((name) =>
+    normalized.includes(name.toLocaleLowerCase("en-IN"))
+  );
+  if (matchingGeographies.length === 1) return matchingGeographies[0];
+  return matchingGeographies.length > 1 ? "__unmatched_location__" : null;
+}
+
+function renderQuestionAnswer(result) {
+  const panel = $("answerPanel");
+  const evidence = result.evidence;
+  panel.hidden = false;
+  $("answerType").textContent = result.ai_available
+    ? "PRICEPATH AI EXPLANATION"
+    : "PRICEPATH EVIDENCE SUMMARY";
+  $("answerText").textContent = result.explanation || "There is not enough matching information to answer this yet.";
+  $("answerFacts").innerHTML = "";
+  $("answerSources").innerHTML = "";
+
+  if (!evidence) {
+    $("answerTitle").textContent = "I do not have enough matching price data yet";
+    $("answerFreshness").textContent = "No reliable matching report";
+    $("answerSources").textContent = "Try another area or choose a commodity with a published report.";
+    return;
+  }
+
+  const age = evidence.observation_age_days;
+  $("answerTitle").textContent = "What changed for " + evidence.commodity.toLowerCase() + "?";
+  $("answerFreshness").textContent = age == null ? "Report date unavailable"
+    : age === 0 ? "Latest report: today"
+    : "Latest report: " + dateLabel(evidence.latest_date) + " · " + age + " days old";
+
+  const recent = evidence.recent_comparison;
+  const change = Number(recent?.percentage_change ?? evidence.percentage_change ?? 0);
+  const absolute = Number(recent?.absolute_change ?? evidence.absolute_change ?? 0);
+  const latestPrice = Number(recent?.latest_price ?? evidence.latest_price);
+  const sign = change > 0 ? "+" : "";
+  const amountSign = absolute > 0 ? "+" : absolute < 0 ? "−" : "";
+  const facts = [
+    { label: "Latest reported price", value: money(latestPrice) + " / " + unitLabel(evidence.base_unit), sub: dateLabel(evidence.latest_date) },
+    { label: recent ? "Since previous report" : "Change over reported period", value: sign + change.toFixed(1) + "%", sub: amountSign + money(Math.abs(absolute)) + " per " + unitLabel(evidence.base_unit) + (recent ? " · from " + dateLabel(recent.previous_date) : "") },
+    {
+      label: "Area",
+      value: evidence.geography,
+      sub: evidence.market_level === "retail" ? "Consumer retail report"
+        : evidence.market_level === "wholesale" ? "Wholesale reference, not a shop bill"
+        : evidence.market_level === "mandi_modal" ? "Mandi trading price, not a shop price"
+        : priceTypeLabel(evidence.market_level) + " report",
+    },
+  ];
+  $("answerFacts").innerHTML = facts.map((fact) =>
+    '<div class="answer-fact"><small>' + escapeHtml(fact.label) + '</small><b>' + escapeHtml(fact.value)
+    + '</b><span>' + escapeHtml(fact.sub) + '</span></div>'
+  ).join("");
+
+  const sourceLines = [
+    '<p><b>Price report:</b> ' + escapeHtml(friendlySource(evidence.source)) + '</p>',
+    '<p><b>Observation window:</b> ' + escapeHtml(dateLabel(evidence.earliest_date)) + ' to '
+      + escapeHtml(dateLabel(evidence.latest_date)) + ' (' + number(evidence.observations) + ' observations).</p>',
+  ];
+  if (recent) {
+    sourceLines.push('<p><b>Latest comparison:</b> ' + escapeHtml(dateLabel(recent.previous_date))
+      + ' (' + escapeHtml(money(recent.previous_price)) + ') versus '
+      + escapeHtml(dateLabel(recent.latest_date)) + ' (' + escapeHtml(money(recent.latest_price)) + ').</p>');
+  }
+  (evidence.comparable_signals || []).forEach((signal) => {
+    const peer = signal.recent_comparison || {};
+    const peerChange = peer.percentage_change;
+    sourceLines.push('<p><b>Related ' + escapeHtml(priceTypeLabel(signal.price_type).toLowerCase()) + ' measure:</b> '
+      + escapeHtml(friendlySource(signal.source))
+      + (peerChange == null ? "" : ', ' + escapeHtml(Number(peerChange).toFixed(1)) + '% over the same dates')
+      + (peer.latest_date ? '; latest report ' + escapeHtml(dateLabel(peer.latest_date)) : '')
+      + '.</p>');
+  });
+  if (evidence.arrivals_signal) {
+    const signal = evidence.arrivals_signal;
+    const fresh = signal.observation_age_days == null || signal.observation_age_days <= 45;
+    sourceLines.push('<p><b>Mandi arrivals:</b> ' + (fresh ? "matching record available" : "matching record is old") + ' — '
+      + escapeHtml(friendlySource(signal.source)) + ', last observed ' + escapeHtml(dateLabel(signal.latest_observed_date))
+      + (signal.percentage_change == null ? "" : ', ' + escapeHtml(Number(signal.percentage_change).toFixed(1)) + '% change')
+      + '.</p>');
+  } else {
+    sourceLines.push('<p><b>Mandi arrivals:</b> no exact-area matching arrivals series was available for this price report.</p>');
+  }
+  if (!result.ai_available) {
+    sourceLines.push('<p><b>Answer type:</b> ' + escapeHtml(result.fallback_reason
+      || "AI explanation unavailable. This is a factual summary of the available records.") + '</p>');
+  } else {
+    sourceLines.push('<p><b>Answer type:</b> The AI was given only the evidence listed here and was instructed not to invent causes.</p>');
+  }
+  $("answerSources").innerHTML = sourceLines.join("");
+}
+
+async function askPriceQuestion(question) {
+  const cleanQuestion = String(question || "").trim();
+  if (cleanQuestion.length < 5) {
+    showAskNotice("Please ask a little more detail, such as “Why are onion prices increasing?”");
+    return;
+  }
+  const commodity = findQuestionCommodity(cleanQuestion);
+  if (!commodity) {
+    showAskNotice("Please name the food item in your question. PRICEPATH currently checks: "
+      + (state.filters.commodities || []).join(", ") + ".");
+    return;
+  }
+
+  const locationFromQuestion = findQuestionGeography(cleanQuestion);
+  const selectedLocation = locationFromQuestion || $("questionLocation").value || "";
+  const params = new URLSearchParams({
+    commodity,
+    source: "observed",
+    price_type: "retail",
+    question: cleanQuestion,
+  });
+  if (selectedLocation) params.set("geography", selectedLocation);
+
+  const button = $("askButton");
+  button.disabled = true;
+  button.textContent = "Checking price evidence…";
+  $("askNotice").hidden = true;
+  $("answerPanel").hidden = false;
+  $("answerTitle").textContent = "Checking the available evidence";
+  $("answerText").textContent = "Looking for the latest matching price reports and related market signals.";
+  $("answerFacts").innerHTML = "";
+  $("answerSources").innerHTML = "";
+  try {
+    const result = await request("/analytics/explain?" + params.toString());
+    renderQuestionAnswer(result);
+    if (result.mode === "no_data") {
+      showAskNotice("No matching report was found for that area. Try another area; PRICEPATH will not substitute a national price.");
+    } else if (!result.ai_available && result.mode !== "no_data") {
+      showAskNotice((result.fallback_reason || "AI explanation unavailable.")
+        + " The factual summary is still available.");
+    }
+  } catch (error) {
+    showAskNotice(error.message || "The price explanation could not be loaded.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Explain this price";
+  }
+}
+
+$("questionForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  askPriceQuestion($("questionInput").value);
+});
+
+document.querySelectorAll("[data-question]").forEach((button) => {
+  button.addEventListener("click", () => {
+    $("questionInput").value = button.dataset.question || "";
+    askPriceQuestion($("questionInput").value);
+  });
+});

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#254d3c">
-<meta name="description" content="PRICEPATH India explains retail prices, wholesale markets and mandi arrivals with visible source dates and data quality.">
-<title>PRICEPATH India — Price intelligence</title>
+<meta name="description" content="Ask why food prices changed. PRICEPATH India checks market evidence and explains it in plain language.">
+<title>PRICEPATH India — Food prices, explained</title>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -26,11 +26,61 @@
       <span class="live-dot"></span>
       <div><b>Evidence before inference</b><small>Observed prices are kept separate from test data. Every source keeps its own reporting date.</small></div>
     </div>
-    <div class="side-foot">RESEARCH BUILD · 0.5</div>
+    <div class="side-foot">RESEARCH BUILD · 0.6</div>
   </aside>
 
   <main class="main">
-    <header class="topbar">
+    <header class="simple-header">
+      <a class="simple-brand" href="/" aria-label="PRICEPATH India home">
+        <span class="simple-mark">P<span>.</span></span>
+        <span><b>PRICEPATH</b><small>INDIA</small></span>
+      </a>
+      <span class="simple-tagline">Understand food prices. Without the jargon.</span>
+    </header>
+
+    <section class="ask-hero" aria-labelledby="ask-title">
+      <div class="eyebrow">YOUR EVERYDAY PRICE GUIDE</div>
+      <h1 id="ask-title">Why did the price <em>change?</em></h1>
+      <p>Ask in your own words. PRICEPATH checks the available market evidence and explains what it can — and cannot — confirm.</p>
+      <form id="questionForm" class="question-form">
+        <label class="sr-only" for="questionInput">Ask a question about food prices</label>
+        <textarea id="questionInput" maxlength="280" rows="2" placeholder="Why did onion prices change in India?" required></textarea>
+        <div class="question-controls">
+          <label for="questionLocation">Area</label>
+          <select id="questionLocation" aria-label="Choose an area">
+            <option value="">Choose area</option>
+          </select>
+          <button id="askButton" class="button button-primary" type="submit">Explain this price</button>
+        </div>
+      </form>
+      <div class="quick-questions" aria-label="Example questions">
+        <span>Try asking</span>
+        <button type="button" data-question="Why are onion prices increasing?">Why are onions expensive?</button>
+        <button type="button" data-question="Are tomato prices going up?">What about tomatoes?</button>
+        <button type="button" data-question="Why did rice prices change?">Why did rice prices change?</button>
+      </div>
+    </section>
+
+    <section id="answerPanel" class="answer-panel" hidden aria-live="polite" aria-labelledby="answerTitle">
+      <div class="answer-topline">
+        <span id="answerType" class="answer-type">PRICEPATH EXPLANATION</span>
+        <span id="answerFreshness" class="answer-freshness"></span>
+      </div>
+      <h2 id="answerTitle">Here is what the evidence says</h2>
+      <p id="answerText" class="answer-copy"></p>
+      <div id="answerFacts" class="answer-facts"></div>
+      <details class="evidence-details">
+        <summary>How do we know?</summary>
+        <div id="answerSources" class="answer-sources"></div>
+      </details>
+      <div class="answer-disclaimer">PRICEPATH separates facts from possible explanations. A price changing at the same time as another measure does not, by itself, prove one caused the other.</div>
+    </section>
+
+    <div id="askNotice" class="ask-notice" hidden role="status" aria-live="polite"></div>
+
+    <details class="research-view" id="researchView">
+      <summary>Research view <span>Charts, detailed records and source checks for analysts</span></summary>
+<header class="topbar">
       <div class="hero-copy">
         <div class="eyebrow">INDIA · ESSENTIAL COMMODITIES</div>
         <h1>Follow the price.<br><em>Understand the market.</em></h1>
@@ -119,6 +169,8 @@
       </div>
       <div class="source-note"><b>Important:</b> PRICEPATH does not call a six-hour polling schedule “live prices”. DoCA publishes its own daily snapshots; CEDA describes Agri Market Data as monthly updated. Older archive records may be stale. The exact observation date is the reference point for every interpretation.</div>
     </section>
+      </div>
+    </details>
 
     <footer>
       <div><b>PRICEPATH India</b> · Independent market research · Public-source cadence is not tick-by-tick.</div>

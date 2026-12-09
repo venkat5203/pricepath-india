@@ -5,12 +5,13 @@ import json
 import logging
 import secrets
 import time
+from datetime import date
 from contextlib import asynccontextmanager
 from threading import Lock
 from typing import Any
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -52,6 +53,8 @@ class BasketRequest(BaseModel):
 
 
 _sync_lock = Lock()
+_ask_rate_lock = Lock()
+_ask_requests: dict[str, list[float]] = {}
 _last_manual_sync_at: float | None = None
 _MANUAL_SYNC_COOLDOWN_SECONDS = 600
 
@@ -110,7 +113,7 @@ def require_write_token(x_pricepath_write_token: str | None = Header(default=Non
 app = FastAPI(
     title="PRICEPATH India API",
     description="Price transmission, price persistence and household affordability analytics.",
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -128,10 +131,13 @@ def health() -> dict[str, Any]:
         total = conn.execute("SELECT COUNT(*) AS n FROM price_observations").fetchone()["n"]
         arrivals = conn.execute("SELECT COUNT(*) AS n FROM market_arrivals").fetchone()["n"]
     ceda_api_mode = "current_data_portal" if getattr(settings, "ceda_api_key", "") else "legacy_fallback"
+    ai_mode = "openai" if settings.openai_api_key else (
+        "local_ollama" if settings.ollama_enabled else "deterministic_fallback"
+    )
     return {"status": "ok", "observations": total, "market_arrivals": arrivals,
-            "project": "PRICEPATH India", "version": "0.5.0",
+            "project": "PRICEPATH India", "version": "0.6.0",
             "database": "postgresql" if settings.database_url else "sqlite",
-            "ceda_api_mode": ceda_api_mode}
+            "ceda_api_mode": ceda_api_mode, "ai_mode": ai_mode}
 
 
 @app.get("/filters")
@@ -182,17 +188,205 @@ def analytics_asymmetry(commodity: str, geography: str, source: str = "observed"
 
 
 @app.get("/analytics/explain")
-def analytics_explain(commodity: str, geography: str | None = None, source: str = "observed",
-                      price_type: str = "retail") -> dict[str, Any]:
-    candidates = [row for row in series_summaries(source_mode=source)
-                  if row["commodity"].casefold() == commodity.casefold() and row["price_type"] == price_type]
+def analytics_explain(
+    request: Request,
+    commodity: str,
+    geography: str | None = None,
+    source: str = "observed",
+    price_type: str = "retail",
+    question: str | None = None,
+) -> dict[str, Any]:
+    """Answer a plain-language price question using only matching observed records."""
+    if not question or len(question.strip()) < 3:
+        question = f"Why did {commodity} prices change?"
+    if len(question) > 280:
+        raise HTTPException(status_code=422, detail="Please keep the question under 280 characters.")
+
+    client_key = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    with _ask_rate_lock:
+        recent = [stamp for stamp in _ask_requests.get(client_key, []) if now - stamp < 60]
+        if len(recent) >= 8:
+            raise HTTPException(status_code=429, detail="Please wait a moment before asking another price question.")
+        recent.append(now)
+        _ask_requests[client_key] = recent
+
+    summaries = series_summaries(source_mode=source)
+    candidates = [
+        row for row in summaries
+        if row["commodity"].casefold() == commodity.casefold()
+    ]
     if geography:
-        candidates = [row for row in candidates if row["geography"] == geography]
+        candidates = [row for row in candidates if row["geography"].casefold() == geography.casefold()]
     if not candidates:
-        return {"mode": "no_data", "explanation": "No matching price series is available for the selected source and geography."}
-    # Choose the series with the most observations, not a fabricated cross-geography average.
-    selected = max(candidates, key=lambda row: row["observations"])
-    return explain_with_ai(selected)
+        requested_area = (
+            "that location" if geography == "__unmatched_location__"
+            else geography or "the selected area"
+        )
+        return {
+            "mode": "no_data",
+            "ai_available": False,
+            "explanation": (
+                f"I could not find an observed {commodity.lower()} price report for {requested_area}. "
+                "I will not replace a local price with a national average."
+            ),
+            "evidence": None,
+        }
+
+    # Prefer the consumer-facing price. Fall back only when that market level is absent.
+    wanted = next(
+        (kind for kind in ("retail", "wholesale", "mandi_modal")
+         if any(row["price_type"] == kind for row in candidates)),
+        candidates[0]["price_type"],
+    )
+    candidates = [row for row in candidates if row["price_type"] == wanted]
+    selected = max(candidates, key=lambda row: (row["latest_date"], row["observations"]))
+
+    try:
+        observation_age_days = max((date.today() - date.fromisoformat(selected["latest_date"])).days, 0)
+    except (TypeError, ValueError):
+        observation_age_days = None
+
+    arrival_rows = fetch_all(
+        """SELECT source, source_unit, market_level, observed_date, quantity_value
+           FROM market_arrivals
+           WHERE is_simulated=0 AND commodity=? AND geography=?
+           ORDER BY observed_date""",
+        (selected["commodity"], selected["geography"]),
+    )
+    arrivals_signal = None
+    if arrival_rows:
+        groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+        for row in arrival_rows:
+            key = (row["source"], row["source_unit"], row["market_level"])
+            groups.setdefault(key, []).append(row)
+        best_group = max(groups.values(), key=lambda rows: rows[-1]["observed_date"])
+        latest_arrival_date = best_group[-1]["observed_date"]
+        try:
+            arrivals_age = max((date.today() - date.fromisoformat(latest_arrival_date)).days, 0)
+        except (TypeError, ValueError):
+            arrivals_age = None
+        arrivals_signal = {
+            "source": best_group[-1]["source"],
+            "source_unit": best_group[-1]["source_unit"],
+            "market_level": best_group[-1]["market_level"],
+            "first_observed_date": best_group[0]["observed_date"],
+            "latest_observed_date": latest_arrival_date,
+            "observation_age_days": arrivals_age,
+            "observations": len(best_group),
+            "percentage_change": (
+                ((float(best_group[-1]["quantity_value"]) - float(best_group[0]["quantity_value"]))
+                 / float(best_group[0]["quantity_value"]) * 100)
+                if len(best_group) > 1 and float(best_group[0]["quantity_value"]) != 0
+                else None
+            ),
+        }
+
+    # Give the shopper the latest report versus its previous observation,
+    # not just a misleading first-to-last change across a long, gappy history.
+    price_frame = load_prices(
+        source_mode=source,
+        commodity=selected["commodity"],
+        geography=selected["geography"],
+        price_type=selected["price_type"],
+    )
+    price_frame = price_frame[
+        (price_frame["source"] == selected["source"])
+        & (price_frame["base_unit"] == selected["base_unit"])
+    ].sort_values("observed_date")
+    price_frame = price_frame.drop_duplicates(subset=["observed_date"], keep="last")
+    recent_comparison = None
+    if len(price_frame) >= 2:
+        previous = price_frame.iloc[-2]
+        latest = price_frame.iloc[-1]
+        previous_price = float(previous["price_value"])
+        latest_price = float(latest["price_value"])
+        recent_absolute = latest_price - previous_price
+        recent_comparison = {
+            "previous_date": previous["observed_date"].date().isoformat(),
+            "previous_price": previous_price,
+            "latest_date": latest["observed_date"].date().isoformat(),
+            "latest_price": latest_price,
+            "absolute_change": recent_absolute,
+            "percentage_change": (
+                recent_absolute / previous_price * 100 if previous_price else None
+            ),
+        }
+
+    # Only give the AI a wholesale clue when both series cover the same two report dates.
+    # A nearby but different reporting window is not a fair direct comparison.
+    comparable_signals = []
+    if recent_comparison:
+        peer_frame = load_prices(
+            source_mode=source,
+            commodity=selected["commodity"],
+            geography=selected["geography"],
+        )
+        peer_frame = peer_frame[
+            (peer_frame["source"] == selected["source"])
+            & (peer_frame["base_unit"] == selected["base_unit"])
+            & (peer_frame["price_type"] != selected["price_type"])
+        ].sort_values("observed_date")
+        for peer_type, peer_group in peer_frame.groupby("price_type"):
+            peer_group = peer_group.drop_duplicates(subset=["observed_date"], keep="last")
+            if len(peer_group) < 2:
+                continue
+            peer_previous = peer_group.iloc[-2]
+            peer_latest = peer_group.iloc[-1]
+            previous_date = peer_previous["observed_date"].date().isoformat()
+            latest_date = peer_latest["observed_date"].date().isoformat()
+            if (
+                previous_date != recent_comparison["previous_date"]
+                or latest_date != recent_comparison["latest_date"]
+            ):
+                continue
+            previous_value = float(peer_previous["price_value"])
+            latest_value = float(peer_latest["price_value"])
+            peer_change = latest_value - previous_value
+            comparable_signals.append({
+                "price_type": str(peer_type),
+                "source": selected["source"],
+                "base_unit": selected["base_unit"],
+                "recent_comparison": {
+                    "previous_date": previous_date,
+                    "latest_date": latest_date,
+                    "previous_price": previous_value,
+                    "latest_price": latest_value,
+                    "absolute_change": peer_change,
+                    "percentage_change": (
+                        peer_change / previous_value * 100 if previous_value else None
+                    ),
+                },
+            })
+
+    evidence = {
+        "commodity": selected["commodity"],
+        "geography": selected["geography"],
+        "recent_comparison": recent_comparison,
+        "market_level": selected["price_type"],
+        "source": selected["source"],
+        "base_unit": selected["base_unit"],
+        "earliest_date": selected["earliest_date"],
+        "latest_date": selected["latest_date"],
+        "earliest_price": selected["earliest_price"],
+        "latest_price": selected["latest_price"],
+        "absolute_change": selected["absolute_change"],
+        "percentage_change": selected["percentage_change"],
+        "observations": selected["observations"],
+        "observation_age_days": observation_age_days,
+        "comparable_signals": comparable_signals[:2],
+        "arrivals_signal": arrivals_signal,
+        "other_factors_not_verified": [
+            "weather and rainfall",
+            "transport and fuel costs",
+            "market stocks and arrivals from other locations",
+            "consumer demand and local retail conditions",
+        ],
+    }
+    answer = explain_with_ai(evidence, question)
+    answer["ai_available"] = answer.get("mode") in {"openai", "local_ollama"}
+    answer["evidence"] = evidence
+    return answer
 
 
 @app.post("/analytics/basket")

@@ -38,6 +38,13 @@ class Settings:
     )
     sync_interval_seconds: int = int(os.getenv("SYNC_INTERVAL_SECONDS", "21600"))
     auto_sync_on_start: bool = os.getenv("AUTO_SYNC_ON_START", "true").lower() == "true"
+    # Hosted AI uses OpenAI Responses API. The key must stay in the backend environment.
+    openai_api_key: str = os.getenv("OPENAI_API_KEY", "").strip()
+    openai_model: str = os.getenv("OPENAI_MODEL", "gpt-5.4-mini").strip()
+    openai_base_url: str = os.getenv(
+        "OPENAI_BASE_URL", "https://api.openai.com/v1"
+    ).rstrip("/")
+    openai_timeout_seconds: int = int(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
     ollama_enabled: bool = os.getenv("OLLAMA_ENABLED", "false").lower() == "true"
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
     ollama_model: str = os.getenv("OLLAMA_MODEL", "llama3.2:3b")

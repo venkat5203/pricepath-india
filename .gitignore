@@ -9,4 +9,5 @@ data/*.db-shm
 data/*.db-wal
 .secrets/
 logs/
+.backups/
 .DS_Store
