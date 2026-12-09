@@ -16,7 +16,7 @@ jobs:
     env:
       API_BASE_URL: https://pricepath-india-api-st2s.onrender.com
     steps:
-      - name: Start the official-source refresh
+      - name: Start or attach to the official-source refresh
         id: start
         shell: bash
         run: |
@@ -24,23 +24,36 @@ jobs:
           HTTP_CODE="$(curl -sS --max-time 300 -o /tmp/pricepath-sync-start.json -w '%{http_code}' \
             -X POST "${API_BASE_URL}/sync")"
           cat /tmp/pricepath-sync-start.json
-          if [[ "$HTTP_CODE" == "409" || "$HTTP_CODE" == "429" ]]; then
-            echo "A public-source check is already running or was started recently; no duplicate was started."
-            echo "already_running=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [[ "$HTTP_CODE" != "202" ]]; then
+          if [[ "$HTTP_CODE" == "202" ]]; then
+            SYNC_ID="$(python3 -c 'import json; print(json.load(open("/tmp/pricepath-sync-start.json"))["sync_id"])')"
+          elif [[ "$HTTP_CODE" == "409" || "$HTTP_CODE" == "429" ]]; then
+            echo "A sync is already running or was started recently. Attaching to its recorded status."
+            SYNC_ID=""
+            for attempt in $(seq 1 12); do
+              curl -fsS --max-time 60 "${API_BASE_URL}/sync/latest" -o /tmp/pricepath-sync-latest.json
+              cat /tmp/pricepath-sync-latest.json
+              SYNC_ID="$(python3 -c 'import json; print(json.load(open("/tmp/pricepath-sync-latest.json")).get("sync_id") or "")')"
+              if [[ -n "$SYNC_ID" ]]; then
+                break
+              fi
+              sleep 5
+            done
+            if [[ -z "$SYNC_ID" ]]; then
+              echo "The API reports a recent/running sync but has not recorded a sync ID."
+              exit 1
+            fi
+          else
             echo "The sync endpoint returned HTTP $HTTP_CODE."
             exit 1
           fi
-          SYNC_ID="$(python3 -c 'import json; print(json.load(open("/tmp/pricepath-sync-start.json"))["sync_id"])')"
           if [[ -z "$SYNC_ID" ]]; then
             echo "The sync response did not include a sync ID."
             exit 1
           fi
+          echo "Monitoring sync ID: $SYNC_ID"
           echo "sync_id=$SYNC_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Wait for public-source results
+      - name: Wait for and verify public-source results
         if: steps.start.outputs.sync_id != ''
         shell: bash
         run: |

@@ -513,6 +513,31 @@ def sync_status(sync_id: str) -> dict[str, Any]:
     }
 
 
+@app.get("/sync/latest")
+def latest_sync_status() -> dict[str, Any]:
+    """Return the newest known refresh so schedulers can attach to an existing run."""
+    rows = fetch_all(
+        "SELECT details_json FROM source_runs ORDER BY id DESC LIMIT 200"
+    )
+    for row in rows:
+        try:
+            details = json.loads(row.get("details_json") or "{}")
+        except (TypeError, ValueError):
+            continue
+        sync_id = details.get("sync_id")
+        if sync_id:
+            return sync_status(str(sync_id))
+    return {
+        "sync_id": None,
+        "status": "idle",
+        "expected_sources": _expected_sync_sources(),
+        "completed_sources": 0,
+        "total_sources": len(_expected_sync_sources()),
+        "progress_percent": 0,
+        "sources": [],
+    }
+
+
 @app.post("/demo/event", dependencies=[Depends(require_write_token)])
 def demo_event(request: DemoEventRequest) -> dict[str, Any]:
     event = emit_demo_event(request.commodity, request.shock_pct)

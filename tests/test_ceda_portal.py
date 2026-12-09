@@ -141,6 +141,21 @@ def test_current_ceda_api_keeps_arrival_quantity_separate_and_unconverted(monkey
     assert source.session.posts[0][1]["from_date"]
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"output": [{"id": 19, "name": "Onion"}]},
+        {"output": {"commodities": [{"id": 19, "name": "Onion"}]}},
+        {"output": '{"commodities":[{"id":19,"name":"Onion"}]}'},
+        {"commodities": [{"id": 19, "name": "Onion"}]},
+    ],
+)
+def test_ceda_data_parser_unwraps_gateway_output(payload):
+    assert CedaPortalSource._data(payload, "commodities") == [
+        {"id": 19, "name": "Onion"}
+    ]
+
+
 def test_current_ceda_api_requires_a_key():
     with pytest.raises(ValueError, match="CEDA_API_KEY"):
         CedaPortalSource(api_key="", base_url="https://example.test/v1")

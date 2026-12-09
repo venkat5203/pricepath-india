@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 from datetime import date, timedelta
 from typing import Any
@@ -60,10 +61,42 @@ class CedaPortalSource:
 
     @staticmethod
     def _data(payload: Any, key: str) -> list[dict[str, Any]]:
-        if not isinstance(payload, dict):
+        """Unwrap the provider's documented list and its API gateway output envelope."""
+        current = payload
+        for _ in range(5):
+            if isinstance(current, str):
+                try:
+                    current = json.loads(current)
+                except (TypeError, ValueError):
+                    return []
+            if isinstance(current, list):
+                return [row for row in current if isinstance(row, dict)]
+            if not isinstance(current, dict):
+                return []
+            if key in current:
+                current = current[key]
+                continue
+            if "data" in current:
+                current = current["data"]
+                continue
+            if "output" in current:
+                current = current["output"]
+                continue
+            if "results" in current:
+                current = current["results"]
+                continue
+            if "items" in current:
+                current = current["items"]
+                continue
+            if "rows" in current:
+                current = current["rows"]
+                continue
+            if ("id" in current and "name" in current) or (
+                "state_id" in current and "state_name" in current
+            ):
+                return [current]
             return []
-        rows = payload.get(key, payload.get("data", []))
-        return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+        return []
 
     def _catalogues(
         self, state_name: str
@@ -113,7 +146,8 @@ class CedaPortalSource:
                 "CEDA v1 commodity catalogue has "
                 f"{len(catalogue)} named entries but none match the configured commodities "
                 f"{list(settings.ceda_commodities)}. "
-                f"Available names (first 30): {available_names}"
+                f"Available names (first 30): {available_names}. "
+                f"First row fields: {sorted(commodity_rows[0].keys()) if commodity_rows else []}"
             )
 
         # CEDA's geography catalogue is scoped to a commodity. Requesting it

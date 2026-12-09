@@ -84,6 +84,32 @@ def test_sync_status_reports_complete_with_source_errors(monkeypatch):
     assert failed["error_message"] == "Upstream timeout"
 
 
+def test_latest_sync_status_returns_the_most_recent_group(monkeypatch):
+    rows = [
+        {"details_json": json.dumps({"sync_id": "latest-run"})},
+        {"details_json": json.dumps({"sync_id": "older-run"})},
+    ]
+    monkeypatch.setattr(api, "fetch_all", lambda query: rows)
+    monkeypatch.setattr(api, "sync_status", lambda sync_id: {"sync_id": sync_id, "status": "running"})
+
+    result = api.latest_sync_status()
+
+    assert result == {"sync_id": "latest-run", "status": "running"}
+
+
+def test_latest_sync_status_is_idle_without_prior_runs(monkeypatch):
+    monkeypatch.setattr(api, "fetch_all", lambda query: [])
+    monkeypatch.setattr(api, "settings", SimpleNamespace(
+        ceda_enabled=False,
+        ceda_arrivals_enabled=False,
+    ))
+
+    result = api.latest_sync_status()
+
+    assert result["sync_id"] is None
+    assert result["status"] == "idle"
+
+
 def test_sync_endpoint_returns_immediately_and_schedules_worker(monkeypatch):
     import asyncio
     from fastapi import BackgroundTasks
