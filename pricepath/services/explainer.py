@@ -184,7 +184,7 @@ def _ask_ollama(metrics: dict[str, Any], question: str) -> str:
 def explain_with_ai(metrics: dict[str, Any], question: str | None = None) -> dict[str, Any]:
     """Return a plain-language evidence summary; hosted OpenAI is optional and secret-backed."""
     question = question or f"Why did {metrics.get('commodity', 'this item')} prices change?"
-    fallback = deterministic_explanation(metrics)
+    fallback = deterministic_explanation(metrics, question)
     if settings.openai_api_key:
         try:
             return {

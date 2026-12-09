@@ -238,7 +238,7 @@ export default async function handler(request, response) {
         ? (evidence.unit === "dozen" ? "dozen" : "kg")
         : (evidence.type === "egg" ? "egg" : "kg live weight");
       const sourceContext = sourceKind === "hood"
-        ? "Retailer-listed selling prices. The typical price is a snapshot across shops; the range is the listed low and high. This source does not provide matching price history."
+        ? "Retailer-listed selling prices. The range is the listed low and high; delivery charges are not included."
         : evidence.type === "egg"
           ? "This is an NECC-zone suggested wholesale egg reference, not a retail shop price."
           : "This is a live-bird poultry trade rate, not the price of dressed chicken sold at a shop.";

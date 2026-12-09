@@ -128,3 +128,29 @@ def test_explanation_fallback_does_not_claim_unverified_cause():
 
     assert "cannot be confirmed" in answer
     assert "do not confirm the exact reason" in answer
+
+
+def test_question_reaches_deterministic_fallback_without_openai_key(monkeypatch):
+    monkeypatch.setattr(
+        explainer,
+        "settings",
+        SimpleNamespace(openai_api_key="", ollama_enabled=False),
+    )
+    result = explainer.explain_with_ai(
+        {
+            "commodity": "Chicken curry cut",
+            "geography": "Hyderabad",
+            "base_unit": "kg",
+            "latest_price": 300,
+            "latest_date": "2026-12-09",
+            "source_kind": "hood",
+            "price_range_low": 240,
+            "price_range_high": 400,
+            "shop_count": 24,
+        },
+        "What can I do to save money?",
+    )
+
+    assert result["mode"] == "deterministic_fallback"
+    assert "compare the same quality, cut and unit" in result["explanation"]
+    assert "familiar alternative" in result["explanation"]
