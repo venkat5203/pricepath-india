@@ -10,6 +10,7 @@ const state = {
   briefing: null,
   marketView: "retail",
   marketSearch: "",
+  dailyHistory: [],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -671,22 +672,22 @@ async function refreshWeeklyBriefing() {
   try {
     const health = await request("/health");
     let briefing;
-    try {
-      briefing = await request("/analytics/weekly-briefing?window_days=7");
-    } catch (briefingError) {
-      briefing = await buildClientBriefingFallback();
-    }
-    renderWeeklyBriefing(briefing, health);
+    try { briefing = await request("/analytics/weekly-briefing?window_days=7"); }
+    catch (briefingError) { briefing = await buildClientBriefingFallback(); }
+    state.briefing = briefing;
+    state.dailyHistory = await request("/prices?source=observed&limit=20000").catch(() => []);
+    renderDailyRates();
     lastBriefingLoadAt = Date.now();
+    $("briefNotice").hidden = true;
+    $("briefNotice").textContent = "";
+    if (health && health.status === "ok") $("briefUpdated").title = "Connected to the public price database. Report dates are supplied by publishers.";
   } catch (error) {
     if (!state.briefing) {
       $("briefNotice").hidden = false;
-      $("briefNotice").textContent = "PRICEPATH could not load the latest market report. Please refresh in a moment.";
-      $("briefNotice").classList.add("warning");
+      $("briefNotice").textContent = "PRICEPATH could not load the latest reported rates. Please refresh in a moment.";
+      $("briefNotice").className = "daily-notice warning";
     }
-  } finally {
-    briefingRefreshInProgress = false;
-  }
+  } finally { briefingRefreshInProgress = false; }
 }
 
 (async () => {
@@ -696,21 +697,14 @@ async function refreshWeeklyBriefing() {
   } catch (error) {
     $("briefNotice").hidden = false;
     $("briefNotice").textContent = "PRICEPATH could not connect to its market data service.";
-    $("briefNotice").classList.add("warning");
+    $("briefNotice").className = "daily-notice warning";
   }
 })();
 
-// Recheck the public report every six hours while the dashboard is open.
-// A returning visitor also gets a fresh report immediately.
 const BRIEFING_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
-window.setInterval(() => {
-  if (!document.hidden) refreshWeeklyBriefing();
-}, BRIEFING_REFRESH_INTERVAL_MS);
-
+window.setInterval(() => { if (!document.hidden) refreshWeeklyBriefing(); }, BRIEFING_REFRESH_INTERVAL_MS);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && Date.now() - lastBriefingLoadAt >= BRIEFING_REFRESH_INTERVAL_MS) {
-    refreshWeeklyBriefing();
-  }
+  if (!document.hidden && Date.now() - lastBriefingLoadAt >= BRIEFING_REFRESH_INTERVAL_MS) refreshWeeklyBriefing();
 });
 
 $("researchView").addEventListener("toggle", () => {
@@ -736,139 +730,58 @@ function moveClass(value) {
   return numeric > 0.05 ? "up" : numeric < -0.05 ? "down" : "flat";
 }
 
-function renderMoverCard(item, index, direction) {
+function sparklineMarkup(item) {
+  const history = state.dailyHistory.filter((row) =>
+    row.commodity === item.commodity
+    && row.geography === item.geography
+    && row.price_type === item.price_type
+    && row.base_unit === item.base_unit
+    && row.source === item.source
+    && row.market_level === item.market_level
+  );
+  const byDate = new Map();
+  history.forEach((row) => byDate.set(String(row.observed_date).slice(0, 10), Number(row.price_value)));
+  const points = [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-8).map((entry) => entry[1]).filter(Number.isFinite);
+  if (points.length < 2) return '<div class="spark-empty">Trend will appear as more reports arrive</div>';
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = max - min || Math.max(1, Math.abs(max) * 0.04);
+  const coordinates = points.map((value, index) => ({ x: 3 + index * (106 / (points.length - 1)), y: 29 - ((value - min) / span) * 23 }));
+  const path = coordinates.map((point, index) => (index ? "L" : "M") + point.x.toFixed(1) + "," + point.y.toFixed(1)).join(" ");
+  const last = coordinates[coordinates.length - 1];
+  const tone = item.change_pct == null ? "neutral" : moveClass(item.change_pct);
+  return '<svg class="rate-sparkline ' + tone + '" viewBox="0 0 112 34" role="img" aria-label="Recent reported price trend"><path class="spark-path" d="' + path + '"></path><circle class="spark-end" cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="2.8"></circle></svg>';
+}
+
+function renderDailyCard(item) {
   const unit = shortUnit(item.base_unit);
-  const change = Number(item.change_pct || 0);
-  const changeAmount = Number(item.change_value || 0);
-  const amountText = (changeAmount > 0 ? "+" : changeAmount < 0 ? "−" : "")
-    + money(Math.abs(changeAmount)) + " / " + unit;
-  const wholesale = item.wholesale_comparison;
-  const evidence = wholesale
-    ? "Matching wholesale reference: " + formatPercent(wholesale.change_pct)
-      + " over the same dates."
-    : "No matching wholesale report was available for the same dates.";
-  return '<article class="mover-card ' + direction + '">'
-    + '<div class="mover-top"><div class="mover-item"><span class="mover-rank">'
-    + String(index + 1).padStart(2, "0") + '</span><div><b>' + escapeHtml(item.commodity)
-    + '</b><small>' + escapeHtml(item.geography) + '</small></div></div>'
-    + '<div class="mover-value"><strong>' + money(item.latest_price) + '</strong>'
-    + '<small>per ' + escapeHtml(unit) + '</small><span class="movement-pill '
-    + moveClass(change) + '">' + escapeHtml(formatPercent(change)) + '</span></div></div>'
-    + '<p class="mover-explanation">' + escapeHtml(item.explanation || "The reports show a price change, but do not confirm its cause.") + '</p>'
-    + '<div class="mover-comparison"><span>Previous <b>' + money(item.previous_price)
-    + '</b></span><span class="comparison-arrow">→</span><span>Latest <b>'
-    + money(item.latest_price) + '</b></span><span class="comparison-delta">'
-    + escapeHtml(amountText) + '</span></div>'
-    + '<details class="mover-evidence"><summary>How we know</summary><p>'
-    + escapeHtml(friendlySource(item.source)) + ' · ' + escapeHtml(dateLabel(item.previous_date))
-    + ' to ' + escapeHtml(dateLabel(item.latest_date)) + '. ' + escapeHtml(evidence)
-    + ' These are national reported averages, not a quote from a local shop.</p></details>'
-    + '</article>';
+  const change = item.change_pct == null
+    ? '<span class="rate-change unavailable">No comparison yet</span>'
+    : '<span class="rate-change ' + moveClass(item.change_pct) + '">' + escapeHtml(formatPercent(item.change_pct)) + '</span>';
+  const changeNote = item.change_pct == null ? "An earlier matching report is not available" : "Compared with " + dateLabel(item.previous_date);
+  const previous = item.previous_price == null ? "Previous rate unavailable" : "Earlier rate " + money(item.previous_price) + " / " + unit;
+  return '<article class="daily-rate-card"><div class="rate-card-top"><div class="rate-name-wrap"><span class="rate-initial" aria-hidden="true">' + escapeHtml(String(item.commodity || "?").slice(0, 1).toUpperCase()) + '</span><div class="rate-name"><b>' + escapeHtml(item.commodity) + '</b><small>' + escapeHtml(item.geography || "India") + ' · ' + escapeHtml(priceTypeLabel(item.price_type)) + '</small></div></div>' + change + '</div>'
+    + '<div class="rate-card-middle"><div class="rate-current"><strong>' + money(item.latest_price) + '</strong><span>/ ' + escapeHtml(unit) + '</span></div><div class="rate-chart-wrap">' + sparklineMarkup(item) + '<small>Recent reports</small></div></div>'
+    + '<div class="rate-card-foot"><span>Report ' + escapeHtml(dateLabel(item.latest_date)) + '</span><span>' + escapeHtml(changeNote) + '</span></div><div class="rate-card-previous">' + escapeHtml(previous) + '</div></article>';
 }
 
-function renderMoverList(items, direction, emptyText) {
-  if (!items || !items.length) {
-    return '<div class="mover-empty">' + escapeHtml(emptyText) + '</div>';
-  }
-  return items.map((item, index) => renderMoverCard(item, index, direction)).join("");
-}
-
-function renderPriceBoard() {
+function renderDailyRates() {
   const briefing = state.briefing;
   if (!briefing) return;
-  const rows = state.marketView === "retail"
-    ? (briefing.retail_prices || [])
-    : (briefing.wholesale_prices || []);
+  const rows = state.marketView === "retail" ? (briefing.retail_prices || []) : (briefing.wholesale_prices || []);
   const query = state.marketSearch.trim().toLocaleLowerCase("en-IN");
-  const filtered = rows.filter((item) => !query
-    || String(item.commodity).toLocaleLowerCase("en-IN").includes(query));
-  $("priceCount").textContent = filtered.length + " items";
-  $("priceRows").innerHTML = filtered.length ? filtered.map((item) => {
-    const value = item.change_pct;
-    const unit = shortUnit(item.base_unit);
-    const movement = value == null
-      ? '<span class="movement-pill unavailable">No comparison</span>'
-      : '<span class="movement-pill ' + moveClass(value) + '">'
-        + escapeHtml(formatPercent(value)) + '</span>';
-    const amount = value == null ? "Previous report not available"
-      : (Number(item.change_value) > 0 ? "+" : Number(item.change_value) < 0 ? "−" : "")
-        + money(Math.abs(Number(item.change_value))) + " per " + unit;
-    const explanation = state.marketView === "retail"
-      ? (item.explanation || "A comparable earlier report is not available yet.")
-      : (value == null
-        ? "No matching weekly wholesale comparison is available."
-        : "This is the upstream wholesale reference, not the price paid at a shop. "
-          + "The reported wholesale price " + (Number(value) > 0 ? "rose" : Number(value) < 0 ? "fell" : "was almost unchanged")
-          + " over this comparison period.");
-    return '<tr><td><div class="price-item-name"><b>' + escapeHtml(item.commodity)
-      + '</b><small>' + escapeHtml(item.geography) + '</small></div></td>'
-      + '<td><span class="table-price">' + money(item.latest_price) + '</span><small class="unit-note">/ ' + escapeHtml(unit) + '</small></td>'
-      + '<td>' + movement + '<small class="change-amount">' + escapeHtml(amount) + '</small></td>'
-      + '<td><p class="table-explanation">' + escapeHtml(explanation) + '</p></td>'
-      + '<td><span class="table-date">' + escapeHtml(dateLabel(item.latest_date)) + '</span>'
-      + '<small class="table-source">' + escapeHtml(friendlySource(item.source)) + '</small></td></tr>';
-  }).join("") : '<tr><td colspan="5" class="empty">No items match your search.</td></tr>';
-}
-
-function renderWeeklyBriefing(briefing, health) {
-  state.briefing = briefing;
-  const summary = briefing.summary || {};
-  const aiAvailable = Boolean(briefing.ai_available);
-  $("briefDateRange").textContent = "Last 7 days";
-  $("briefReportDate").textContent = "Latest available official reports";
-  $("briefUpdated").textContent = "Checks for new reports throughout the day";
-  $("briefAiPill").className = "ai-pill " + (aiAvailable ? "connected" : "not-connected");
-  $("briefAiPill").innerHTML = '<i></i>' + (aiAvailable ? "AI market explanations" : "Verified price report · AI commentary pending");
-  $("statTracked").textContent = number(summary.items_tracked);
-  $("statUp").textContent = number(summary.increased);
-  $("statDown").textContent = number(summary.decreased);
-  $("statFlat").textContent = number(summary.little_changed);
-  $("briefComparisonNote").textContent = number(summary.items_compared) + " items with a comparable report";
-  $("storyCoverage").textContent = number(summary.items_compared) + " of "
-    + number(summary.items_tracked) + " items compared";
-  $("storyAiLabel").textContent = aiAvailable ? "AI-written market note" : "Evidence-based market note";
-  const increased = Number(summary.increased || 0);
-  const decreased = Number(summary.decreased || 0);
-  $("story-title").textContent = increased > decreased
-    ? "More everyday items became costlier."
-    : decreased > increased ? "More everyday items became cheaper."
-      : "Prices moved in both directions.";
-  $("storyText").textContent = briefing.story || "The latest reports are ready to explore.";
-  $("increaseCount").textContent = number((briefing.top_increases || []).length);
-  $("decreaseCount").textContent = number((briefing.top_decreases || []).length);
-  $("topIncreases").innerHTML = renderMoverList(
-    briefing.top_increases, "up", "No clear price increases were recorded in this comparison."
-  );
-  $("topDecreases").innerHTML = renderMoverList(
-    briefing.top_decreases, "down", "No clear price decreases were recorded in this comparison."
-  );
-
-  if (!aiAvailable) {
-    $("briefNotice").hidden = false;
-    $("briefNotice").className = "brief-notice warning";
-    $("briefNotice").textContent = "Your seven-day price report is ready. AI-written commentary is being connected; until then, the explanations shown are based on verified price comparisons.";
-  } else {
-    $("briefNotice").hidden = true;
-    $("briefNotice").textContent = "";
-  }
-
-  const stale = briefing.stale_sources || [];
-  if (stale.length) {
-    $("staleSourceNote").hidden = false;
-    $("staleSourceNote").textContent = stale.map((item) =>
-      friendlySource(item.source) + " is older data (latest observation "
-      + dateLabel(item.latest_observed_date) + "). It is kept out of this week's price explanations."
-    ).join(" ");
-  } else {
-    $("staleSourceNote").hidden = true;
-  }
-  renderPriceBoard();
-
-  if (health && health.status === "ok") {
-    $("briefUpdated").title = "Database: " + health.database
-      + " · Current-data portal: " + health.ceda_api_mode
-      + " · Explanation mode: " + health.ai_mode;
-  }
+  const filtered = rows.filter((item) => !query || String(item.commodity).toLocaleLowerCase("en-IN").includes(query))
+    .sort((a, b) => String(a.commodity).localeCompare(String(b.commodity), "en-IN"));
+  const latest = rows.reduce((max, item) => {
+    const current = String(item.latest_date || "");
+    return current > max ? current : max;
+  }, briefing.as_of_date || "");
+  $("dailyAsOf").textContent = dateLabel(latest);
+  $("dailyCoverage").textContent = rows.length + " reported items · India national averages";
+  $("briefUpdated").textContent = "Latest report " + dateLabel(latest);
+  $("priceCount").textContent = filtered.length + (filtered.length === 1 ? " item" : " items");
+  $("priceCards").innerHTML = filtered.length ? filtered.map(renderDailyCard).join("")
+    : '<div class="daily-empty">No matching food item. Try another name, such as onion, rice or tomato.</div>';
 }
 
 $("retailTab").addEventListener("click", () => {
@@ -877,19 +790,17 @@ $("retailTab").addEventListener("click", () => {
   $("wholesaleTab").classList.remove("active");
   $("retailTab").setAttribute("aria-pressed", "true");
   $("wholesaleTab").setAttribute("aria-pressed", "false");
-  renderPriceBoard();
+  renderDailyRates();
 });
-
 $("wholesaleTab").addEventListener("click", () => {
   state.marketView = "wholesale";
   $("wholesaleTab").classList.add("active");
   $("retailTab").classList.remove("active");
   $("wholesaleTab").setAttribute("aria-pressed", "true");
   $("retailTab").setAttribute("aria-pressed", "false");
-  renderPriceBoard();
+  renderDailyRates();
 });
-
 $("priceSearch").addEventListener("input", (event) => {
   state.marketSearch = event.target.value || "";
-  renderPriceBoard();
+  renderDailyRates();
 });

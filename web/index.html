@@ -17,127 +17,50 @@
         <span><b>PRICEPATH</b><small>INDIA</small></span>
       </a>
       <div class="header-right">
-        <span class="simple-tagline">Your weekly food-price briefing</span>
-        <span id="briefUpdated" class="header-updated">Checks for new reports throughout the day</span>
+        <span class="simple-tagline">Daily food prices · India</span>
+        <span id="briefUpdated" class="header-updated">Latest official price reports</span>
       </div>
     </header>
 
-    <section class="brief-hero" aria-labelledby="brief-title">
-      <div class="brief-kicker"><span class="brief-kicker-dot"></span> THE INDIA MARKET BRIEF</div>
-      <div class="brief-hero-row">
+    <section class="daily-hero" aria-labelledby="daily-title">
+      <div class="daily-hero-copy">
+        <div class="daily-kicker"><span></span> DAILY MARKET RATES</div>
+        <h1 id="daily-title">Everyday food prices,<br><em>made simple.</em></h1>
+        <p>Find the latest reported price for the food you buy. Search an item, compare retail and wholesale rates, and see its recent movement.</p>
+      </div>
+      <aside class="daily-date-card">
+        <span class="daily-date-label">LATEST REPORT DATE</span>
+        <strong id="dailyAsOf">Loading…</strong>
+        <small id="dailyCoverage">Official published prices · India</small>
+      </aside>
+      <div class="daily-search-row">
+        <label class="daily-search" for="priceSearch">
+          <span aria-hidden="true">⌕</span>
+          <input id="priceSearch" type="search" autocomplete="off" placeholder="Search onion, rice, tomato…">
+          <kbd>Search</kbd>
+        </label>
+        <div class="market-tabs" role="group" aria-label="Choose price type">
+          <button id="retailTab" class="market-tab active" type="button" aria-pressed="true">Retail</button>
+          <button id="wholesaleTab" class="market-tab" type="button" aria-pressed="false">Wholesale</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="briefNotice" class="daily-notice" hidden role="status" aria-live="polite"></div>
+
+    <section id="allPrices" class="daily-rates-section" aria-labelledby="rates-title">
+      <div class="daily-section-head">
         <div>
-          <h1 id="brief-title">Food prices,<br><em>without the guesswork.</em></h1>
-          <p>See what became costlier, what got cheaper, and what the latest market reports can tell us about why.</p>
+          <span class="eyebrow">LATEST AVAILABLE PRICES</span>
+          <h2 id="rates-title">Daily rates</h2>
+          <p>Choose an item to see its latest price and recent trend.</p>
         </div>
-        <div class="brief-date-card">
-          <span>SEVEN-DAY REVIEW</span>
-          <strong id="briefDateRange">Last 7 days</strong>
-          <small id="briefReportDate">Latest available official reports</small>
-        </div>
+        <span id="priceCount" class="daily-count">Loading rates…</span>
       </div>
-      <div class="brief-subline">
-        <span id="briefAiPill" class="ai-pill"><i></i> Preparing your market brief</span>
-        <span class="brief-geography">India · National reported averages</span>
-        <a href="#allPrices">Explore all prices <span aria-hidden="true">↓</span></a>
+      <div id="priceCards" class="daily-rate-grid" aria-live="polite">
+        <div class="daily-loading">Loading the latest reported rates…</div>
       </div>
-    </section>
-
-    <div id="briefNotice" class="brief-notice" hidden role="status" aria-live="polite"></div>
-
-    <section class="week-at-glance" aria-label="This week's price summary">
-      <div class="glance-heading">
-        <div><span class="eyebrow">THE WEEK AT A GLANCE</span><h2>What moved this week</h2></div>
-        <span id="briefComparisonNote" class="glance-period">Compared with the previous report</span>
-      </div>
-      <div class="glance-grid">
-        <article class="glance-card glance-total">
-          <span class="glance-label">Food items tracked</span>
-          <strong id="statTracked">—</strong>
-          <small>Latest national retail prices</small>
-        </article>
-        <article class="glance-card glance-up">
-          <span class="glance-symbol">↗</span>
-          <span class="glance-label">Became costlier</span>
-          <strong id="statUp">—</strong>
-          <small>Compared with last week's report</small>
-        </article>
-        <article class="glance-card glance-down">
-          <span class="glance-symbol">↘</span>
-          <span class="glance-label">Became cheaper</span>
-          <strong id="statDown">—</strong>
-          <small>Compared with last week's report</small>
-        </article>
-        <article class="glance-card glance-neutral">
-          <span class="glance-symbol">–</span>
-          <span class="glance-label">No clear change</span>
-          <strong id="statFlat">—</strong>
-          <small>Price moved very little</small>
-        </article>
-      </div>
-    </section>
-
-    <section class="weekly-story" aria-labelledby="story-title">
-      <div class="story-side">
-        <span class="story-eyebrow">THE BIG PICTURE</span>
-        <span class="story-orbit" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="story-side-note">A plain-English read of the latest reports</span>
-      </div>
-      <div class="story-main">
-        <h2 id="story-title">Reading this week's market…</h2>
-        <p id="storyText">PRICEPATH is comparing the latest reported prices with the report from around seven days earlier.</p>
-        <div class="story-foot">
-          <span id="storyCoverage">Checking comparable items</span>
-          <span id="storyAiLabel">Evidence check</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="movers-section" aria-label="Biggest weekly price changes">
-      <div class="section-heading">
-        <div><span class="eyebrow">THE BIGGEST MOVEMENTS</span><h2>What changed the most?</h2></div>
-        <span class="section-caption">Ranked by percentage change</span>
-      </div>
-      <div class="movers-grid">
-        <section class="movers-panel movers-rising">
-          <div class="movers-panel-head">
-            <div class="movers-icon">↗</div>
-            <div><h3>Biggest increases</h3><p>Items that became costlier</p></div>
-            <span class="movers-count" id="increaseCount">—</span>
-          </div>
-          <div id="topIncreases" class="mover-list"><div class="loading-line">Preparing price movements…</div></div>
-        </section>
-        <section class="movers-panel movers-falling">
-          <div class="movers-panel-head">
-            <div class="movers-icon">↘</div>
-            <div><h3>Biggest decreases</h3><p>Items that became cheaper</p></div>
-            <span class="movers-count" id="decreaseCount">—</span>
-          </div>
-          <div id="topDecreases" class="mover-list"><div class="loading-line">Preparing price movements…</div></div>
-        </section>
-      </div>
-      <p class="interpretation-note"><b>How to read the explanations:</b> PRICEPATH checks whether the matching wholesale report moved in the same direction. That can be a useful clue about wider price pressure, but it cannot prove the exact cause by itself.</p>
-    </section>
-
-    <section id="allPrices" class="all-prices-section">
-      <div class="section-heading">
-        <div><span class="eyebrow">EVERY ITEM, ONE PLACE</span><h2>All reported prices</h2><p class="section-intro">The latest available price and its change against the report from around seven days earlier.</p></div>
-        <span id="priceCount" class="section-caption">— items</span>
-      </div>
-      <div class="price-toolbar">
-        <div class="price-tabs" role="group" aria-label="Choose market level">
-          <button id="retailTab" class="price-tab active" type="button" aria-pressed="true">Retail prices</button>
-          <button id="wholesaleTab" class="price-tab" type="button" aria-pressed="false">Wholesale reference</button>
-        </div>
-        <label class="search-wrap"><span class="sr-only">Search items</span><span aria-hidden="true">⌕</span><input id="priceSearch" type="search" placeholder="Find rice, onion, oil…"></label>
-      </div>
-      <div class="price-table-wrap">
-        <table class="public-price-table">
-          <thead><tr><th>Food item</th><th>Latest price</th><th>7-day change</th><th>What the reports suggest</th><th>Report date</th></tr></thead>
-          <tbody id="priceRows"><tr><td colspan="5" class="empty">Loading prices…</td></tr></tbody>
-        </table>
-      </div>
-      <p class="table-footnote">A missing comparison means the earlier report was not available. It does not mean the price stayed the same. Prices shown here are national averages, not a quote from your local shop.</p>
-      <div id="staleSourceNote" class="stale-source-note" hidden></div>
+      <p class="daily-footnote">These are official national reported averages, not prices from every local shop. Each item shows its own report date. Prices update when publishers release new reports; this is not a live, minute-by-minute feed.</p>
     </section>
 
     <details class="how-it-works">

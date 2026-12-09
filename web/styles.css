@@ -499,3 +499,82 @@ footer a:hover{text-decoration:underline}
   .public-footer .ceda-attribution{flex-wrap:wrap;align-items:flex-end}
   .public-footer .ceda-attribution img{margin-left:auto}
 }
+
+/* Daily-rate consumer view */
+.daily-hero{display:grid;grid-template-columns:minmax(0,1fr) 235px;align-items:end;gap:22px 36px;padding:12px 0 25px;border-bottom:1px solid var(--line)}
+.daily-kicker{display:flex;align-items:center;gap:8px;color:var(--green);font-size:9px;font-weight:850;letter-spacing:.18em}
+.daily-kicker span{width:7px;height:7px;border-radius:50%;background:#b67f48;box-shadow:0 0 0 4px #b67f4818}
+.daily-hero h1{margin:15px 0 0;font-size:clamp(40px,5vw,60px);line-height:1.02;letter-spacing:-.065em;font-weight:760}
+.daily-hero h1 em{font-family:Georgia,serif;font-weight:500;color:var(--rust);letter-spacing:-.055em}
+.daily-hero-copy>p{max-width:660px;margin:13px 0 0;color:#6b6a60;font-size:13px;line-height:1.75}
+.daily-date-card{padding:16px 17px 15px;border:1px solid #d8d1c3;border-radius:12px;background:#f4f0e7}
+.daily-date-label{display:block;color:#7c796d;font-size:8px;font-weight:850;letter-spacing:.15em}
+.daily-date-card strong{display:block;margin:9px 0 4px;color:var(--forest);font-size:19px;letter-spacing:-.035em}
+.daily-date-card small{display:block;color:#898373;font-size:9px;line-height:1.5}
+.daily-search-row{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:3px}
+.daily-search{display:flex;align-items:center;gap:10px;width:min(560px,100%);padding:11px 13px;border:1px solid #d8d1c4;border-radius:10px;background:#fffdf8;color:#8b8577;box-shadow:0 5px 18px #3c32100a}
+.daily-search>span{font-size:20px;line-height:1}
+.daily-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:12px}
+.daily-search input::placeholder{color:#a29b8e}
+.daily-search kbd{padding:4px 7px;border:1px solid #e4dfd5;border-radius:5px;background:#f7f4ed;color:#8b8578;font:600 8px system-ui}
+.market-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:9px;background:#eeeae1;flex-shrink:0}
+.market-tab{border:0;border-radius:7px;padding:9px 16px;background:transparent;color:#777264;font-size:10px;font-weight:750;cursor:pointer}
+.market-tab.active{background:#fffdf8;color:var(--forest);box-shadow:0 1px 5px #2f26120e}
+.daily-notice{margin:14px 0 0;padding:10px 13px;border:1px solid #e2cba8;border-radius:8px;background:#fbf5e8;color:#7c5e36;font-size:10px;line-height:1.6}
+.daily-rates-section{margin:32px 0 38px}
+.daily-section-head{display:flex;justify-content:space-between;align-items:flex-end;gap:15px;margin-bottom:16px}
+.daily-section-head h2{margin:5px 0 0;font-size:25px;letter-spacing:-.045em}
+.daily-section-head p{margin:5px 0 0;color:#888273;font-size:10px}
+.daily-count{padding:6px 9px;border:1px solid #e3ddd1;border-radius:99px;color:#797365;font-size:9px;white-space:nowrap}
+.daily-rate-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.daily-rate-card{min-width:0;padding:15px 16px 13px;border:1px solid #e3ddd2;border-radius:12px;background:var(--surface);transition:border-color .15s ease,transform .15s ease,box-shadow .15s ease}
+.daily-rate-card:hover{border-color:#c8c2b4;transform:translateY(-2px);box-shadow:0 8px 20px #372a100b}
+.rate-card-top,.rate-name-wrap,.rate-card-middle,.rate-card-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rate-name-wrap{justify-content:flex-start;min-width:0}
+.rate-initial{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:10px;background:#eef0e8;color:#46634c;font:700 14px Georgia,serif}
+.rate-name{min-width:0}
+.rate-name b{display:block;color:#344238;font-size:12px}
+.rate-name small{display:block;margin-top:3px;color:#928b7c;font-size:8px;text-transform:capitalize}
+.rate-change{display:inline-flex;align-items:center;justify-content:center;padding:5px 7px;border-radius:99px;font-size:9px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rate-change.up{background:#f7e9e2;color:#a74e38}
+.rate-change.down{background:#eaf1e6;color:#47764f}
+.rate-change.flat{background:#f0ede5;color:#777262}
+.rate-change.unavailable{background:#f1eee8;color:#898274;font-size:8px;font-weight:650}
+.rate-card-middle{align-items:flex-end;margin:15px 0 13px}
+.rate-current{min-width:0}
+.rate-current strong{display:block;color:#25372c;font-size:28px;line-height:1;letter-spacing:-.06em;font-weight:760;font-variant-numeric:tabular-nums}
+.rate-current>span{display:block;margin-top:5px;color:#898373;font-size:9px}
+.rate-chart-wrap{width:116px;max-width:42%;text-align:right}
+.rate-sparkline{display:block;width:100%;height:34px;overflow:visible}
+.rate-sparkline .spark-path{fill:none;stroke:#6e8b6d;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.rate-sparkline.up .spark-path{stroke:#b9674e}
+.rate-sparkline.down .spark-path{stroke:#5b8662}
+.rate-sparkline .spark-end{fill:#6e8b6d}
+.rate-sparkline.up .spark-end{fill:#b9674e}
+.rate-sparkline.down .spark-end{fill:#5b8662}
+.rate-chart-wrap>small{display:block;margin-top:1px;color:#9b9485;font-size:7px}
+.spark-empty{height:34px;display:flex;align-items:center;justify-content:flex-end;color:#a09a8d;font-size:7px;text-align:right}
+.rate-card-foot{justify-content:space-between;gap:7px;padding-top:9px;border-top:1px solid #f0ece4;color:#8c8678;font-size:8px}
+.rate-card-foot span:last-child{text-align:right}
+.rate-card-previous{margin-top:6px;color:#7f796c;font-size:8px}
+.daily-loading,.daily-empty{grid-column:1/-1;padding:30px 16px;border:1px dashed #d9d2c5;border-radius:11px;color:#898374;font-size:11px;text-align:center}
+.daily-footnote{margin:13px 1px 0;color:#898374;font-size:9px;line-height:1.65}
+@media(max-width:950px){.daily-rate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.daily-hero{grid-template-columns:minmax(0,1fr) 205px}}
+@media(max-width:650px){
+  .daily-hero{grid-template-columns:1fr;gap:15px;padding-top:5px}
+  .daily-hero h1{font-size:clamp(39px,10vw,53px)}
+  .daily-hero-copy>p{font-size:11px}
+  .daily-date-card{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 10px;padding:11px 13px}
+  .daily-date-label{grid-column:1/-1}
+  .daily-date-card strong{margin:2px 0;font-size:16px}
+  .daily-date-card small{text-align:right}
+  .daily-search-row{flex-direction:column;align-items:stretch;gap:9px}
+  .daily-search{width:auto}
+  .market-tabs{width:100%}
+  .market-tab{flex:1}
+  .daily-rates-section{margin-top:25px}
+  .daily-section-head{align-items:flex-start}
+  .daily-section-head h2{font-size:22px}
+  .daily-rate-grid{grid-template-columns:1fr;gap:9px}
+  .daily-rate-card{padding:13px}
+}
