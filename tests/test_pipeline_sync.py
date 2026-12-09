@@ -38,10 +38,57 @@ def test_sync_persists_price_and_arrival_sources_independently(monkeypatch, tmp_
         "is_simulated": False,
     }])
 
-    result = pipeline.run_sync()
+    result = pipeline.run_sync(sync_id="test-sync-123")
+    assert result["sync_id"] == "test-sync-123"
     assert len(result["sources"]) == 4
     assert all(item["status"] == "success" for item in result["sources"])
     assert len(db.fetch_all("SELECT * FROM price_observations")) == 3
     assert len(db.fetch_all("SELECT * FROM market_arrivals")) == 1
-    run_names = {row["source"] for row in db.fetch_all("SELECT source FROM source_runs")}
+    source_runs = db.fetch_all("SELECT * FROM source_runs")
+    run_names = {row["source"] for row in source_runs}
     assert "CEDA_AGMARKNET_ARRIVALS" in run_names
+    assert all(row["status"] == "success" for row in source_runs)
+    assert all(__import__("json").loads(row["details_json"])["sync_id"] == "test-sync-123" for row in source_runs)
+    assert all(row["finished_at"] for row in source_runs)
+
+
+def test_sync_prefers_authenticated_ceda_portal_when_key_is_configured(monkeypatch, tmp_path):
+    db_file = tmp_path / "portal-pipeline.db"
+    monkeypatch.setattr(db, "database_path", lambda: db_file)
+    db.init_db()
+    monkeypatch.setattr(pipeline, "settings", SimpleNamespace(
+        doca_retail_url="retail",
+        doca_wholesale_url="wholesale",
+        ceda_enabled=True,
+        ceda_arrivals_enabled=True,
+        ceda_api_key="configured-server-side-key",
+    ))
+    monkeypatch.setattr(pipeline, "fetch_doca_report", lambda url, price_type: [
+        _price_record(f"{price_type}-rice", price_type, 48.0 if price_type == "retail" else 40.0)
+    ])
+    monkeypatch.setattr(pipeline, "fetch_telangana_ceda_portal_prices", lambda: [{
+        "source": "CEDA_AGMARKNET_V1", "source_record_id": "portal-price", "observed_date": "2026-12-08",
+        "commodity": "Onion", "geography": "Telangana, Hyderabad", "price_type": "mandi_modal",
+        "price_value": 4400.0, "base_unit": "source_price_unit",
+        "source_unit": "CEDA API modal price (published unit; unconverted)",
+        "market_level": "district_aggregate", "is_simulated": False,
+    }])
+    monkeypatch.setattr(pipeline, "fetch_telangana_ceda_portal_arrivals", lambda: [{
+        "source": "CEDA_AGMARKNET_V1", "source_record_id": "portal-arrival", "observed_date": "2026-12-08",
+        "commodity": "Onion", "geography": "Telangana, Hyderabad", "quantity_value": 125.0,
+        "source_unit": "CEDA API quantity (published unit; not exposed in response)",
+        "market_level": "district_aggregate", "is_simulated": False,
+    }])
+
+    result = pipeline.run_sync(sync_id="portal-sync")
+    source_names = [item["source"] for item in result["sources"]]
+
+    assert source_names == [
+        "DOCA_RETAIL",
+        "DOCA_WHOLESALE",
+        "CEDA_AGMARKNET_V1_PRICES",
+        "CEDA_AGMARKNET_V1_ARRIVALS",
+    ]
+    assert all(item["status"] == "success" for item in result["sources"])
+    assert len(db.fetch_all("SELECT * FROM price_observations WHERE source='CEDA_AGMARKNET_V1'")) == 1
+    assert len(db.fetch_all("SELECT * FROM market_arrivals WHERE source='CEDA_AGMARKNET_V1'")) == 1

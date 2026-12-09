@@ -4,13 +4,13 @@
 
 PRICEPATH investigates the path from upstream market prices to retail prices and the resulting household cost impact. It is designed as a practical data analytics / data engineering / applied AI portfolio project, not as a stock-chart clone.
 
-## What the first release does
+## What the current build does
 
 - Ingests public Department of Consumer Affairs (DoCA) retail and wholesale price summary pages.
-- Can ingest Telangana mandi-level observations from CEDA Ashoka's public AGMARKNET data API, including public response-field aliases such as `t` and `p_modal`.
+- Prefers the bearer-authenticated CEDA Data Portal v1 API when `CEDA_API_KEY` is configured; retains the older public AGMARKNET adapter as a fallback.
 - Ingests market arrival quantities into a separate table, preserving the upstream-reported unit and refusing to guess a unit when the API does not expose one.
 - Provides source coverage, freshness and exact-matchability audits so the user can see which datasets are suitable for which analyses.
-- Normalizes published prices to a comparable unit (for example, ₹/100 kg to ₹/kg) while retaining the published unit and source metadata.
+- Normalizes only units that are verified from the source contract. The current CEDA Data Portal response schema does not declare a price or arrival unit, so those values stay unconverted and are kept out of cross-unit comparisons.
 - Stores immutable source identifiers and retrieval times in Supabase PostgreSQL in production, with SQLite for local development and tests.
 - Validates mandatory fields, positive prices and observation dates; rejected records are written to a quality-issue table.
 - Calculates observed price trends and same-date retail/wholesale gaps only when product, geography, date, source and normalized units match.
@@ -19,14 +19,14 @@ PRICEPATH investigates the path from upstream market prices to retail prices and
 - Generates rule-based alerts and investigation recommendations.
 - Offers optional local Ollama explanations; deterministic evidence-constrained explanations are used when Ollama is disabled or unavailable.
 - Includes an explicitly labelled synthetic data generator and event simulator for testing the event-driven path without pretending that generated records are real market observations.
-- Serves a FastAPI API and a Streamlit dashboard that auto-refreshes every 15 seconds.
+- Serves a FastAPI API, a human-readable browser dashboard and a Streamlit research view. The browser sync interaction returns immediately and reports each source's progress.
 
 ## Important analytical guardrails
 
 1. **A retail–wholesale gap is not retailer profit.** It can include transport, storage, wastage, tax, quality, handling, timing and other differences.
 2. **A price correlation is not causation.** The initial asymmetric model is an exploratory short-run regression, not a complete NARDL/causal model.
-3. **Data coverage differs by source.** DoCA summary pages are all-India averages with selected historical comparison dates. CEDA/AGMARKNET supplies mandi prices, not matched retail prices at the same shop. Records are never joined just because the commodity name looks similar.
-4. **The official sources are not tick-by-tick streams.** DoCA price monitoring is published daily; the application polls automatically but reflects the source's actual publication cadence. CEDA freshness is displayed from returned observations.
+3. **Data coverage differs by source.** DoCA summary pages are all-India averages with selected historical comparison dates. CEDA Agri Market Data supplies upstream district/market aggregates, not matched retail prices at the same shop. Records are never joined just because the commodity name looks similar.
+4. **The official sources are not tick-by-tick streams.** DoCA publishes daily monitoring snapshots. CEDA describes Agri Market Data as monthly updated; the API client displays the exact returned observation dates and does not relabel monthly data as live.
 5. **Simulated means simulated.** Synthetic prices are labelled `SIMULATED` in the database, API and dashboard. They are useful to test system behaviour, not to make claims about Indian markets.
 6. **Recommendations are not automatically executed.** The app creates proposed investigations and allows their status, observed post-action metric and outcome notes to be recorded. It does not change market prices, place purchase orders or execute financial transactions.
 
@@ -35,8 +35,15 @@ PRICEPATH investigates the path from upstream market prices to retail prices and
 | Source | What PRICEPATH reads | Frequency / scope | Official documentation |
 |---|---|---|---|
 | Department of Consumer Affairs | All-India retail essential-commodity price summary | Daily publication; includes current and selected comparison dates | [Retail report](https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx) · [Wholesale report](https://fcainfoweb.nic.in/Reports/DB/DBprices_W.aspx) · [Price Monitoring Division](https://consumeraffairs.gov.in/pages/price-monitoring-division) |
-| CEDA Ashoka AGMARKNET API | State / district / mandi commodity modal prices and arrival quantities | Daily observations; requested on demand | [CEDA API documentation](https://api.ceda.ashoka.edu.in/documentation/) · [CEDA Agmarknet API](https://agmarknet.ceda.ashoka.edu.in/api/) |
+| CEDA Data Portal API (preferred when `CEDA_API_KEY` is set) | District-level Agri Market Data prices and quantities through the authenticated v1 API | CEDA describes this dataset as updated monthly; PRICEPATH displays each returned observation date | [API documentation](https://api.ceda.ashoka.edu.in/documentation/) · [Data Portal notes](https://ceda.ashoka.edu.in/data-portal/) · [API terms](https://ceda.ashoka.edu.in/api-terms-conditions/) |
+| Legacy CEDA AGMARKNET API (fallback) | Historical Telangana mandi modal prices and arrival quantities | Source observations can be stale; the latest returned date is displayed | [Legacy API](https://agmarknet.ceda.ashoka.edu.in/api/) |
 | MoSPI CPI API | Reserved for a later CPI context connector | Monthly; requires one-time user signup and short-lived access token | [CPI API manual](https://www.api.mospi.gov.in/API/CPI%20API%20User%20Manual.pdf) |
+
+### Enable the authenticated CEDA Data Portal API
+
+For production, add `CEDA_API_KEY` to the Render web service's Environment settings. The application sends it as an `Authorization: Bearer` header from the backend only. Do not put this key in Vercel, browser JavaScript, `.env.example`, GitHub or a public issue. When the key is present, PRICEPATH prefers the current CEDA Data Portal API; otherwise it continues using the legacy public AGMARKNET adapter.
+
+The current API response schema does not declare the modal-price or arrival-quantity units. PRICEPATH stores those values separately from verified ₹/kg series until the publisher's unit definition can be confirmed. CEDA's Data Portal notes describe Agri Market Data as monthly updated, not tick-by-tick. The API terms currently allow non-commercial use only and require attribution and the CEDA logo; obtain separate written permission before commercial use.
 
 ### Why two different market feeds?
 
@@ -91,6 +98,7 @@ pricepath-india/
 │   ├── simulator.py
 │   ├── sources/
 │   │   ├── ceda.py
+│   │   ├── ceda_portal.py
 │   │   ├── doca.py
 │   │   └── units.py
 │   └── services/
@@ -246,7 +254,8 @@ pytest -q
 | GET | `/analytics/asymmetry` | Exploratory pass-through regression |
 | GET | `/analytics/explain` | Evidence-constrained deterministic or local Ollama explanation |
 | POST | `/analytics/basket` | User-defined basket expenditure comparison |
-| POST | `/sync` | Fetch official public sources |
+| POST | `/sync` | Queue a public-source refresh and return immediately (202); one active job and a 10-minute cooldown are enforced |
+| GET | `/sync/status/{sync_id}` | Show per-source queued/running/success/failed status, row counts and observation dates |
 | POST | `/demo/event` | Insert one synthetic shock event |
 | GET | `/alerts` | Alert log |
 | GET | `/actions` | Proposed action and outcome log |
@@ -276,7 +285,7 @@ See [the research methodology](docs/RESEARCH_METHODOLOGY.md) for hypotheses, met
 This project code is intended as a portfolio/research scaffold. Check each source's current terms, attribution and reuse conditions before redistributing raw source data. The application stores source references and retrieval metadata; it does not bundle official raw datasets.
 
 
-## Release 0.2 updates
+## Release 0.5 updates
 
 - CEDA parser maps the live legacy API's state and commodity metadata aliases (`census_state_id`, `census_state_name`, `commodity_disp_name`) and price/arrival aliases (`t`, `p_modal`, `p_min`, `p_max`, `qty`).
 - Commodity resolution prefers exact names and only allows a partial match when unambiguous.
@@ -284,5 +293,13 @@ This project code is intended as a portfolio/research scaffold. Check each sourc
 - `GET /analytics/coverage`, `GET /analytics/matchability` and `GET /market-arrivals` expose data readiness.
 - DoCA report parsing rejects missing report dates or historical date anchors instead of substituting approximate dates.
 - The Streamlit dashboard displays source-level date coverage, market arrivals and pair-matchability.
+
+### Current v0.5 work
+
+- Adds the bearer-authenticated CEDA Data Portal v1 connector for Telangana district-level price and quantity records; the legacy public API remains the fallback when the key is absent.
+- Adds immediate-return background sync jobs and `GET /sync/status/{sync_id}` so the browser can show each source as queued, running, successful or failed with saved-row counts and observation dates.
+- Reworks the browser dashboard with a forest-green, terracotta, harvest-gold and muted-plum research palette, plain-language definitions for retail/wholesale/mandi observations, and an independent unit filter.
+- Keeps CEDA v1 source units unconverted until the provider declares them; a separate unit view prevents mixing unknown values with normalized ₹/kg lines.
+- CEDA API keys are stored only in the Render service environment as `CEDA_API_KEY`; they are never sent to Vercel or browser code.
 
 The production integration was verified against the public legacy CEDA API on 9 December 2026. Its live response uses `census_state_id`, `census_state_name`, `commodity_disp_name`, `p_modal`, `p_min`, `p_max` and `qty`; the connector maps these fields explicitly. A sampled Telangana onion query returned data through 30 October 2025, so CEDA observations must be presented as the latest available historical data—not as real-time prices. Check `/sources/runs`, `/analytics/coverage` and `/analytics/matchability` after every sync to verify the latest upstream date and matchable series.

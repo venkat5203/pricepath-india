@@ -4,15 +4,18 @@ import asyncio
 import json
 import logging
 import secrets
+import time
 from contextlib import asynccontextmanager
+from threading import Lock
 from typing import Any
+from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from pricepath.config import settings
-from pricepath.db import connect, fetch_all, init_db
+from pricepath.db import connect, fetch_all, init_db, utc_now
 from pricepath.pipeline import generate_price_alerts, run_sync
 from pricepath.services.explainer import explain_with_ai
 from pricepath.services.coverage import arrivals_report, matchability_report, source_coverage_report
@@ -48,6 +51,21 @@ class BasketRequest(BaseModel):
     comparison_days: int = Field(default=30, ge=7, le=730)
 
 
+_sync_lock = Lock()
+_last_manual_sync_at: float | None = None
+_MANUAL_SYNC_COOLDOWN_SECONDS = 600
+
+
+def _run_manual_sync(sync_id: str) -> None:
+    """Background worker for a user-requested sync; the lock is acquired by the route."""
+    try:
+        run_sync(sync_id=sync_id)
+    except Exception:
+        logger.exception("Manual source sync job failed: %s", sync_id)
+    finally:
+        _sync_lock.release()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
@@ -70,7 +88,15 @@ async def lifespan(app: FastAPI):
 
 async def _scheduled_sync() -> None:
     while True:
-        await asyncio.to_thread(run_sync)
+        if _sync_lock.acquire(blocking=False):
+            try:
+                await asyncio.to_thread(run_sync, sync_id=uuid4().hex)
+            except Exception:
+                logger.exception("Scheduled source sync failed")
+            finally:
+                _sync_lock.release()
+        else:
+            logger.info("Scheduled sync skipped because another source sync is already running")
         await asyncio.sleep(max(settings.sync_interval_seconds, 900))
 
 
@@ -84,7 +110,7 @@ def require_write_token(x_pricepath_write_token: str | None = Header(default=Non
 app = FastAPI(
     title="PRICEPATH India API",
     description="Price transmission, price persistence and household affordability analytics.",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -101,9 +127,11 @@ def health() -> dict[str, Any]:
     with connect() as conn:
         total = conn.execute("SELECT COUNT(*) AS n FROM price_observations").fetchone()["n"]
         arrivals = conn.execute("SELECT COUNT(*) AS n FROM market_arrivals").fetchone()["n"]
+    ceda_api_mode = "current_data_portal" if getattr(settings, "ceda_api_key", "") else "legacy_fallback"
     return {"status": "ok", "observations": total, "market_arrivals": arrivals,
-            "project": "PRICEPATH India", "version": "0.4.0",
-            "database": "postgresql" if settings.database_url else "sqlite"}
+            "project": "PRICEPATH India", "version": "0.5.0",
+            "database": "postgresql" if settings.database_url else "sqlite",
+            "ceda_api_mode": ceda_api_mode}
 
 
 @app.get("/filters")
@@ -173,9 +201,94 @@ def analytics_basket(request: BasketRequest) -> dict[str, Any]:
                                    source_mode=request.source, comparison_days=request.comparison_days)
 
 
-@app.post("/sync", dependencies=[Depends(require_write_token)])
-def sync() -> dict[str, Any]:
-    return run_sync()
+def _expected_sync_sources() -> list[str]:
+    sources = ["DOCA_RETAIL", "DOCA_WHOLESALE"]
+    if settings.ceda_enabled:
+        has_ceda_key = bool(getattr(settings, "ceda_api_key", ""))
+        version = "CEDA_AGMARKNET_V1" if has_ceda_key else "CEDA_AGMARKNET"
+        sources.append(version + "_PRICES")
+        if settings.ceda_arrivals_enabled:
+            sources.append(version + "_ARRIVALS")
+    return sources
+
+
+@app.post("/sync", status_code=202)
+def sync(background_tasks: BackgroundTasks) -> dict[str, Any]:
+    """Queue a public-data refresh with a process lock and cooldown."""
+    global _last_manual_sync_at
+    now = time.monotonic()
+    if not _sync_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="A source sync is already running. Follow its progress in the source activity panel.")
+    if _last_manual_sync_at is not None:
+        remaining = int(_MANUAL_SYNC_COOLDOWN_SECONDS - (now - _last_manual_sync_at))
+        if remaining > 0:
+            _sync_lock.release()
+            raise HTTPException(status_code=429, detail=f"A source check was started recently. Try again in about {remaining} seconds.")
+    _last_manual_sync_at = now
+    sync_id = uuid4().hex
+    try:
+        background_tasks.add_task(_run_manual_sync, sync_id)
+    except Exception:
+        _sync_lock.release()
+        raise
+    return {
+        "sync_id": sync_id,
+        "status": "queued",
+        "started_at": utc_now(),
+        "expected_sources": _expected_sync_sources(),
+        "message": "The official sources are being checked one by one. You can keep using the dashboard.",
+    }
+
+
+@app.get("/sync/status/{sync_id}")
+def sync_status(sync_id: str) -> dict[str, Any]:
+    """Return each source's current state for one sync ID."""
+    rows = fetch_all("SELECT * FROM source_runs ORDER BY id DESC LIMIT 200")
+    matched: list[dict[str, Any]] = []
+    for row in rows:
+        try:
+            details = json.loads(row.get("details_json") or "{}")
+        except (TypeError, ValueError):
+            details = {}
+        if details.get("sync_id") != sync_id:
+            continue
+        matched.append({
+            "id": row["id"],
+            "source": row["source"],
+            "status": row["status"],
+            "started_at": row["started_at"],
+            "finished_at": row["finished_at"],
+            "records_received": row["records_received"],
+            "records_saved": row["records_saved"],
+            "error_message": row["error_message"],
+            "first_observed_date": details.get("first_observed_date"),
+            "last_observed_date": details.get("last_observed_date"),
+            "duration_ms": details.get("duration_ms"),
+            "message": details.get("message"),
+        })
+    expected = _expected_sync_sources()
+    by_source = {item["source"]: item for item in matched}
+    ordered = [by_source[name] for name in expected if name in by_source]
+    completed = sum(item["status"] != "running" for item in ordered)
+    all_present = all(name in by_source for name in expected)
+    still_running = any(item["status"] == "running" for item in ordered)
+    if all_present and not still_running:
+        status = "complete_with_errors" if any(
+            item["status"] == "failed" for item in ordered
+        ) else "complete"
+    elif ordered:
+        status = "running"
+    else:
+        status = "queued"
+    return {
+        "sync_id": sync_id,
+        "status": status,
+        "expected_sources": expected,
+        "completed_sources": completed,
+        "total_sources": len(expected),
+        "progress_percent": round(completed / len(expected) * 100) if expected else 100,
+        "sources": ordered,
+    }
 
 
 @app.post("/demo/event", dependencies=[Depends(require_write_token)])

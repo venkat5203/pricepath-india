@@ -27,3 +27,9 @@ services:
         value: "true"
       - key: CEDA_STATE
         value: Telangana
+      - key: CEDA_LOOKBACK_DAYS
+        value: "730"
+      - key: CEDA_API_BASE_URL
+        value: https://api.ceda.ashoka.edu.in/v1
+      - key: CEDA_API_KEY
+        sync: false

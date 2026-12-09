@@ -313,6 +313,43 @@ def fetch_all(query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         return [dict(row) for row in conn.execute(query, params).fetchall()]
 
 
+def start_source_run(
+    source: str,
+    started_at: str,
+    details: dict[str, Any] | None = None,
+) -> int:
+    """Create a visible running row before contacting an upstream source."""
+    with connect() as conn:
+        cur = conn.execute(
+            """INSERT INTO source_runs
+               (source, started_at, finished_at, status, records_received, records_saved,
+                error_message, details_json)
+               VALUES (?, ?, NULL, 'running', 0, 0, '', ?) RETURNING id""",
+            (source, started_at, json.dumps(details or {}, default=str)),
+        )
+        return int(cur.fetchone()["id"])
+
+
+def finish_source_run(
+    run_id: int,
+    status: str,
+    records_received: int = 0,
+    records_saved: int = 0,
+    error_message: str = "",
+    details: dict[str, Any] | None = None,
+) -> None:
+    """Finish an existing source-run row without hiding the running phase."""
+    with connect() as conn:
+        conn.execute(
+            """UPDATE source_runs
+               SET finished_at=?, status=?, records_received=?, records_saved=?,
+                   error_message=?, details_json=?
+               WHERE id=?""",
+            (utc_now(), status, records_received, records_saved, error_message,
+             json.dumps(details or {}, default=str), run_id),
+        )
+
+
 def record_source_run(
     source: str,
     started_at: str,
@@ -322,16 +359,10 @@ def record_source_run(
     error_message: str = "",
     details: dict[str, Any] | None = None,
 ) -> int:
-    with connect() as conn:
-        cur = conn.execute(
-            """INSERT INTO source_runs
-               (source, started_at, finished_at, status, records_received, records_saved,
-                error_message, details_json)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
-            (source, started_at, utc_now(), status, records_received, records_saved,
-             error_message, json.dumps(details or {}, default=str)),
-        )
-        return int(cur.fetchone()["id"])
+    """Compatibility helper for one-shot source-run records."""
+    run_id = start_source_run(source, started_at, details)
+    finish_source_run(run_id, status, records_received, records_saved, error_message, details)
+    return run_id
 
 
 def create_alert(

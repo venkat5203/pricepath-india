@@ -1,0 +1,236 @@
+from __future__ import annotations
+
+import logging
+from datetime import date, timedelta
+from typing import Any
+
+import requests
+
+from pricepath.config import settings
+
+logger = logging.getLogger(__name__)
+
+
+class CedaPortalSource:
+    """Bearer-authenticated client for the current CEDA Agri Market Data API.
+
+    This adapter requests district-level Telangana observations. It deliberately
+    keeps the API's published price unit and arrival quantity unit separate.
+    It does not convert a value to INR/kg or infer an arrival unit.
+    """
+
+    def __init__(self, api_key: str | None = None, base_url: str | None = None,
+                 timeout: int = 45):
+        self.api_key = (api_key if api_key is not None else settings.ceda_api_key).strip()
+        self.base_url = (base_url or settings.ceda_api_base_url).rstrip("/")
+        self.timeout = timeout
+        if not self.api_key:
+            raise ValueError("CEDA_API_KEY is required for the current CEDA Data Portal API.")
+        self.session = requests.Session()
+        self.session.headers.update({
+            "Authorization": f"Bearer {self.api_key}",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "PRICEPATH-India/0.5 research client",
+        })
+
+    def _get(self, endpoint: str) -> Any:
+        response = self.session.get(
+            f"{self.base_url}/{endpoint.lstrip('/')}", timeout=self.timeout
+        )
+        if response.status_code == 401:
+            raise PermissionError("CEDA API rejected the bearer key (401). Check the Render CEDA_API_KEY secret.")
+        response.raise_for_status()
+        return response.json()
+
+    def _post(self, endpoint: str, payload: dict[str, Any]) -> Any:
+        response = self.session.post(
+            f"{self.base_url}/{endpoint.lstrip('/')}",
+            json=payload,
+            timeout=self.timeout,
+        )
+        if response.status_code == 401:
+            raise PermissionError("CEDA API rejected the bearer key (401). Check the Render CEDA_API_KEY secret.")
+        if response.status_code == 429:
+            raise RuntimeError("CEDA API rate limit reached (429). Retry after the provider's rate-limit window.")
+        response.raise_for_status()
+        return response.json()
+
+    @staticmethod
+    def _data(payload: Any, key: str) -> list[dict[str, Any]]:
+        if not isinstance(payload, dict):
+            return []
+        rows = payload.get(key, payload.get("data", []))
+        return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+    def _catalogues(self, state_name: str) -> tuple[dict[str, int], int, dict[int, str]]:
+        commodity_rows = self._data(self._get("agmarknet/commodities"), "commodities")
+        geography_rows = self._data(self._get("agmarknet/geographies"), "geographies")
+
+        catalogue: dict[str, int] = {}
+        for row in commodity_rows:
+            name = str(row.get("name") or "").strip()
+            identifier = row.get("id")
+            if name and identifier is not None:
+                catalogue[name.casefold()] = int(identifier)
+
+        wanted: dict[str, int] = {}
+        for target in settings.ceda_commodities:
+            exact = catalogue.get(target.casefold())
+            if exact is not None:
+                wanted[target] = exact
+                continue
+            partial = [(name, identifier) for name, identifier in catalogue.items()
+                       if target.casefold() in name]
+            if len(partial) == 1:
+                wanted[target] = partial[0][1]
+            elif len(partial) > 1:
+                logger.warning("CEDA v1 commodity match for %s is ambiguous; skipping it", target)
+
+        selected_state = None
+        districts: dict[int, str] = {}
+        for state in geography_rows:
+            if str(state.get("state_name") or "").casefold() == state_name.casefold():
+                selected_state = int(state["state_id"])
+                for district in state.get("districts") or []:
+                    if district.get("district_id") is not None and district.get("district_name"):
+                        districts[int(district["district_id"])] = str(district["district_name"])
+                break
+        if selected_state is None:
+            raise ValueError(f"CEDA v1 geography catalogue did not contain {state_name}.")
+        if not wanted:
+            raise ValueError("CEDA v1 commodity catalogue did not contain any configured commodities.")
+        if not districts:
+            raise ValueError(f"CEDA v1 returned no district catalogue for {state_name}.")
+        return wanted, selected_state, districts
+
+    def _date_range(self, start_date: date | None, end_date: date | None) -> tuple[str, str]:
+        end = end_date or date.today()
+        start = start_date or (end - timedelta(days=settings.ceda_lookback_days))
+        return start.isoformat(), end.isoformat()
+
+    @staticmethod
+    def _district(row: dict[str, Any], districts: dict[int, str]) -> tuple[int | None, str]:
+        raw = row.get("census_district_id")
+        try:
+            identifier = int(raw) if raw is not None else None
+        except (TypeError, ValueError):
+            identifier = None
+        return identifier, districts.get(identifier, f"District ID {identifier}" if identifier else "Telangana")
+
+    def fetch_prices(self, state_name: str = "Telangana",
+                     start_date: date | None = None,
+                     end_date: date | None = None) -> list[dict[str, Any]]:
+        commodity_ids, state_id, districts = self._catalogues(state_name)
+        from_date, to_date = self._date_range(start_date, end_date)
+        records: list[dict[str, Any]] = []
+        for commodity, commodity_id in commodity_ids.items():
+            payload = {
+                "commodity_id": commodity_id,
+                "state_id": state_id,
+                "district_id": sorted(districts),
+                "from_date": from_date,
+                "to_date": to_date,
+            }
+            response = self._post("agmarknet/prices", payload)
+            for row in self._data(response, "data"):
+                observed = str(row.get("date") or "")[:10]
+                modal = self._positive(row.get("modal_price"))
+                if not observed or modal is None:
+                    continue
+                district_id, district_name = self._district(row, districts)
+                records.append({
+                    "source": "CEDA_AGMARKNET_V1",
+                    "source_record_id": (
+                        f"ceda-v1:price:{state_id}:{district_id}:{commodity_id}:{observed}"
+                    ),
+                    "observed_date": observed,
+                    "commodity": commodity,
+                    "geography": f"{state_name}, {district_name}",
+                    "price_type": "mandi_modal",
+                    "price_value": modal,
+                    "base_unit": "source_price_unit",
+                    "source_unit": "CEDA API modal price (published unit; unconverted)",
+                    "market_level": "district_aggregate" if district_id else "state_aggregate",
+                    "is_simulated": False,
+                    "quality_status": "valid",
+                    "quality_notes": "Current CEDA Data Portal API district-level observation; source unit retained without conversion.",
+                    "metadata": {
+                        "source_url": f"{self.base_url}/agmarknet/prices",
+                        "provider": "CEDA Data Portal API",
+                        "state_id": state_id,
+                        "district_id": district_id,
+                        "district_name": district_name,
+                        "commodity_id": commodity_id,
+                        "market_id": row.get("market_id"),
+                        "modal_price_source_value": modal,
+                        "minimum_price_source_value": self._positive(row.get("min_price")),
+                        "maximum_price_source_value": self._positive(row.get("max_price")),
+                        "price_unit_verified": False,
+                        "raw_response_fields": list(row.keys()),
+                    },
+                })
+        return records
+
+    def fetch_quantities(self, state_name: str = "Telangana",
+                         start_date: date | None = None,
+                         end_date: date | None = None) -> list[dict[str, Any]]:
+        commodity_ids, state_id, districts = self._catalogues(state_name)
+        from_date, to_date = self._date_range(start_date, end_date)
+        records: list[dict[str, Any]] = []
+        for commodity, commodity_id in commodity_ids.items():
+            payload = {
+                "commodity_id": commodity_id,
+                "state_id": state_id,
+                "district_id": sorted(districts),
+                "from_date": from_date,
+                "to_date": to_date,
+            }
+            response = self._post("agmarknet/quantities", payload)
+            for row in self._data(response, "data"):
+                observed = str(row.get("date") or "")[:10]
+                quantity = self._positive(row.get("quantity"))
+                if not observed or quantity is None:
+                    continue
+                district_id, district_name = self._district(row, districts)
+                records.append({
+                    "source": "CEDA_AGMARKNET_V1",
+                    "source_record_id": (
+                        f"ceda-v1:quantity:{state_id}:{district_id}:{commodity_id}:{observed}"
+                    ),
+                    "observed_date": observed,
+                    "commodity": commodity,
+                    "geography": f"{state_name}, {district_name}",
+                    "quantity_value": quantity,
+                    "source_unit": "CEDA API quantity (published unit; not exposed in response)",
+                    "market_level": "district_aggregate" if district_id else "state_aggregate",
+                    "is_simulated": False,
+                    "metadata": {
+                        "source_url": f"{self.base_url}/agmarknet/quantities",
+                        "provider": "CEDA Data Portal API",
+                        "state_id": state_id,
+                        "district_id": district_id,
+                        "district_name": district_name,
+                        "commodity_id": commodity_id,
+                        "market_id": row.get("market_id"),
+                        "quantity_unit_verified": False,
+                        "raw_response_fields": list(row.keys()),
+                    },
+                })
+        return records
+
+    @staticmethod
+    def _positive(value: Any) -> float | None:
+        try:
+            number = float(str(value).replace(",", "").strip())
+        except (TypeError, ValueError):
+            return None
+        return number if number > 0 else None
+
+
+def fetch_telangana_ceda_portal_prices() -> list[dict[str, Any]]:
+    return CedaPortalSource().fetch_prices(state_name=settings.ceda_state)
+
+
+def fetch_telangana_ceda_portal_arrivals() -> list[dict[str, Any]]:
+    return CedaPortalSource().fetch_quantities(state_name=settings.ceda_state)

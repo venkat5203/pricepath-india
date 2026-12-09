@@ -23,6 +23,10 @@ class Settings:
     ceda_base_url: str = os.getenv(
         "CEDA_BASE_URL", "https://agmarknet.ceda.ashoka.edu.in/api"
     ).rstrip("/")
+    ceda_api_base_url: str = os.getenv(
+        "CEDA_API_BASE_URL", "https://api.ceda.ashoka.edu.in/v1"
+    ).rstrip("/")
+    ceda_api_key: str = os.getenv("CEDA_API_KEY", "").strip()
     ceda_enabled: bool = os.getenv("CEDA_ENABLED", "true").lower() == "true"
     ceda_arrivals_enabled: bool = os.getenv("CEDA_ARRIVALS_ENABLED", "true").lower() == "true"
     ceda_state: str = os.getenv("CEDA_STATE", "Telangana")

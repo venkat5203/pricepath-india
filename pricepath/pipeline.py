@@ -12,62 +12,90 @@ from pricepath.db import (
     create_action,
     create_alert,
     fetch_all,
+    finish_source_run,
     insert_observations,
     insert_market_arrivals,
     record_quality_issue,
-    record_source_run,
+    start_source_run,
     utc_now,
 )
 from pricepath.services.analytics import load_prices
 from pricepath.sources.ceda import fetch_telangana_agmarknet, fetch_telangana_agmarknet_arrivals
+from pricepath.sources.ceda_portal import (
+    fetch_telangana_ceda_portal_arrivals,
+    fetch_telangana_ceda_portal_prices,
+)
 from pricepath.sources.doca import fetch_doca_report
 
 logger = logging.getLogger(__name__)
 
 
-def _sync_source(source_name: str, fetcher, writer=insert_observations) -> dict[str, Any]:
+def _sync_source(source_name: str, fetcher, writer=insert_observations,
+                 sync_id: str | None = None) -> dict[str, Any]:
     started = utc_now()
     timer_start = time.perf_counter()
+    details: dict[str, Any] = {"sync_id": sync_id} if sync_id else {}
+    run_id = start_source_run(source_name, started, details)
     try:
         records = fetcher()
-        if not records:
-            elapsed_ms = round((time.perf_counter() - timer_start) * 1000, 2)
-            record_source_run(source_name, started, "success_empty", details={"duration_ms": elapsed_ms})
-            return {"source": source_name, "status": "success_empty", "records_received": 0, "records_saved": 0,
-                    "message": "No parseable records were returned; inspect source availability or schema changes."}
-        received, saved = writer(records)
         elapsed_ms = round((time.perf_counter() - timer_start) * 1000, 2)
-        record_source_run(source_name, started, "success", received, saved,
-                          details={"duration_ms": elapsed_ms,
-                                   "first_observed_date": min((r["observed_date"] for r in records), default=None),
-                                   "last_observed_date": max((r["observed_date"] for r in records), default=None)})
-        return {"source": source_name, "status": "success", "records_received": received, "records_saved": saved,
-                "duration_ms": elapsed_ms}
+        if not records:
+            details.update({
+                "duration_ms": elapsed_ms,
+                "message": "The source returned no parseable records.",
+            })
+            finish_source_run(run_id, "success_empty", details=details)
+            return {"source": source_name, "status": "success_empty", "records_received": 0,
+                    "records_saved": 0, "duration_ms": elapsed_ms,
+                    "message": details["message"]}
+        received, saved = writer(records)
+        details.update({
+            "duration_ms": elapsed_ms,
+            "first_observed_date": min((r["observed_date"] for r in records), default=None),
+            "last_observed_date": max((r["observed_date"] for r in records), default=None),
+        })
+        finish_source_run(run_id, "success", received, saved, details=details)
+        return {"source": source_name, "status": "success", "records_received": received,
+                "records_saved": saved, "duration_ms": elapsed_ms,
+                "first_observed_date": details["first_observed_date"],
+                "last_observed_date": details["last_observed_date"]}
     except Exception as exc:  # source failures are isolated; other sources still run
         elapsed_ms = round((time.perf_counter() - timer_start) * 1000, 2)
         logger.exception("Source sync failed: %s", source_name)
         issue_type = "schema_drift_or_source_error" if isinstance(exc, (ValueError, KeyError, IndexError)) else "source_fetch_error"
         record_quality_issue(source_name, issue_type, "high", source_name, str(exc))
-        record_source_run(source_name, started, "failed", error_message=str(exc),
-                          details={"duration_ms": elapsed_ms})
+        details.update({"duration_ms": elapsed_ms})
+        finish_source_run(run_id, "failed", error_message=str(exc), details=details)
         return {"source": source_name, "status": "failed", "error": str(exc), "duration_ms": elapsed_ms}
 
 
-def run_sync(include_ceda: bool | None = None) -> dict[str, Any]:
+def run_sync(include_ceda: bool | None = None, sync_id: str | None = None) -> dict[str, Any]:
+    """Run independent official feeds and attach one ID to every source stage."""
     results = [
-        _sync_source("DOCA_RETAIL", lambda: fetch_doca_report(settings.doca_retail_url, "retail")),
-        _sync_source("DOCA_WHOLESALE", lambda: fetch_doca_report(settings.doca_wholesale_url, "wholesale")),
+        _sync_source("DOCA_RETAIL", lambda: fetch_doca_report(settings.doca_retail_url, "retail"),
+                     sync_id=sync_id),
+        _sync_source("DOCA_WHOLESALE", lambda: fetch_doca_report(settings.doca_wholesale_url, "wholesale"),
+                     sync_id=sync_id),
     ]
     ceda = settings.ceda_enabled if include_ceda is None else include_ceda
     if ceda:
-        results.append(_sync_source("CEDA_AGMARKNET_PRICES", fetch_telangana_agmarknet))
+        # Prefer the current token-authenticated CEDA Data Portal API when configured.
+        # Keep the public legacy adapter as a fallback until the key is provisioned.
+        ceda_api_key = getattr(settings, "ceda_api_key", "")
+        price_fetcher = (fetch_telangana_ceda_portal_prices if ceda_api_key
+                         else fetch_telangana_agmarknet)
+        arrival_fetcher = (fetch_telangana_ceda_portal_arrivals if ceda_api_key
+                           else fetch_telangana_agmarknet_arrivals)
+        price_source = "CEDA_AGMARKNET_V1_PRICES" if ceda_api_key else "CEDA_AGMARKNET_PRICES"
+        arrival_source = "CEDA_AGMARKNET_V1_ARRIVALS" if ceda_api_key else "CEDA_AGMARKNET_ARRIVALS"
+        results.append(_sync_source(price_source, price_fetcher, sync_id=sync_id))
         if settings.ceda_arrivals_enabled:
             results.append(_sync_source(
-                "CEDA_AGMARKNET_ARRIVALS", fetch_telangana_agmarknet_arrivals,
-                writer=insert_market_arrivals,
+                arrival_source, arrival_fetcher,
+                writer=insert_market_arrivals, sync_id=sync_id,
             ))
     alert_count = generate_price_alerts()
-    return {"started_at": utc_now(), "sources": results, "new_alerts": alert_count}
+    return {"sync_id": sync_id, "started_at": utc_now(), "sources": results, "new_alerts": alert_count}
 
 
 def _create_recommendation(alert_id: int, commodity: str, code: str, latest_price: float, is_simulated: bool = False) -> None:
