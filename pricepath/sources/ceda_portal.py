@@ -155,14 +155,13 @@ class CedaPortalSource:
         # CEDA's geography catalogue is scoped to a commodity. Requesting it
         # without commodity_id can return an empty geography list.
         geographies: dict[str, tuple[int, dict[int, str]]] = {}
+        geography_diagnostics: list[dict[str, Any]] = []
         for commodity, commodity_id in wanted.items():
-            geography_rows = self._data(
-                self._get(
-                    "agmarknet/geographies",
-                    params={"commodity_id": commodity_id},
-                ),
-                "geographies",
+            geography_payload = self._get(
+                "agmarknet/geographies",
+                params={"commodity_id": commodity_id},
             )
+            geography_rows = self._data(geography_payload, "geographies")
             for state in geography_rows:
                 if str(state.get("state_name") or "").casefold() != state_name.casefold():
                     continue
@@ -174,16 +173,32 @@ class CedaPortalSource:
                     geographies[commodity] = (int(state["state_id"]), districts)
                 break
             if commodity not in geographies:
+                preview = geography_rows[:3]
+                geography_diagnostics.append({
+                    "commodity": commodity,
+                    "commodity_id": commodity_id,
+                    "response_fields": (
+                        sorted(str(key) for key in geography_payload.keys())
+                        if isinstance(geography_payload, dict)
+                        else [type(geography_payload).__name__]
+                    ),
+                    "row_fields": sorted(str(key) for key in preview[0].keys()) if preview else [],
+                    "state_labels": [
+                        str(row.get("state_name") or row.get("state") or row.get("name") or "")
+                        for row in preview
+                    ],
+                    "sample": preview[:1],
+                })
                 logger.warning(
-                    "CEDA v1 has no %s geography for %s; skipping that commodity",
+                    "CEDA v1 geography catalogue has no usable %s geography for %s",
                     state_name,
                     commodity,
                 )
 
         if not geographies:
             raise ValueError(
-                f"CEDA v1 geography catalogue did not contain {state_name} "
-                "for any configured commodity."
+                f"CEDA v1 geography catalogue did not contain usable {state_name} "
+                f"records. Diagnostics: {geography_diagnostics[:2]}"
             )
         return wanted, geographies
 

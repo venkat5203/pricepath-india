@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from datetime import date, datetime
 from io import StringIO
 from typing import Any
@@ -122,11 +123,37 @@ def parse_doca_html(html: str, price_type: str, source_url: str) -> list[dict[st
     return output
 
 
-def fetch_doca_report(url: str, price_type: str, timeout: int = 30) -> list[dict[str, Any]]:
+def fetch_doca_report(
+    url: str,
+    price_type: str,
+    timeout: int = 30,
+    max_attempts: int = 2,
+) -> list[dict[str, Any]]:
+    """Fetch a DoCA snapshot with one bounded retry for transient network/server faults."""
     headers = {"User-Agent": "PRICEPATH-India/0.1 (public-data research project)"}
-    response = requests.get(url, headers=headers, timeout=timeout)
-    response.raise_for_status()
-    return parse_doca_html(response.text, price_type=price_type, source_url=url)
+    attempts = max(1, min(max_attempts, 3))
+    for attempt in range(1, attempts + 1):
+        try:
+            response = requests.get(url, headers=headers, timeout=timeout)
+            if response.status_code in {429, 500, 502, 503, 504} and attempt < attempts:
+                logger.warning(
+                    "DoCA %s endpoint returned HTTP %s; retrying once",
+                    price_type,
+                    response.status_code,
+                )
+                time.sleep(2 * attempt)
+                continue
+            response.raise_for_status()
+            return parse_doca_html(response.text, price_type=price_type, source_url=url)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+            if attempt >= attempts:
+                raise
+            logger.warning(
+                "DoCA %s endpoint timed out or disconnected; retrying once",
+                price_type,
+            )
+            time.sleep(2 * attempt)
+    raise RuntimeError(f"DoCA {price_type} request failed after {attempts} attempts.")
 
 
 def fetch_both_doca_reports() -> list[dict[str, Any]]:
