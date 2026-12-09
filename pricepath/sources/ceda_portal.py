@@ -152,54 +152,53 @@ class CedaPortalSource:
                 f"First row fields: {sorted(commodity_rows[0].keys()) if commodity_rows else []}"
             )
 
-        # CEDA's geography catalogue is scoped to a commodity. Requesting it
-        # without commodity_id can return an empty geography list.
-        geographies: dict[str, tuple[int, dict[int, str]]] = {}
-        geography_diagnostics: list[dict[str, Any]] = []
-        for commodity, commodity_id in wanted.items():
-            geography_payload = self._get(
-                "agmarknet/geographies",
-                params={"commodity_id": commodity_id},
-            )
-            geography_rows = self._data(geography_payload, "geographies")
-            for state in geography_rows:
-                if str(state.get("state_name") or "").casefold() != state_name.casefold():
-                    continue
-                districts: dict[int, str] = {}
-                for district in state.get("districts") or []:
-                    if district.get("district_id") is not None and district.get("district_name"):
-                        districts[int(district["district_id"])] = str(district["district_name"])
-                if districts:
-                    geographies[commodity] = (int(state["state_id"]), districts)
-                break
-            if commodity not in geographies:
-                preview = geography_rows[:3]
-                geography_diagnostics.append({
-                    "commodity": commodity,
-                    "commodity_id": commodity_id,
-                    "response_fields": (
-                        sorted(str(key) for key in geography_payload.keys())
-                        if isinstance(geography_payload, dict)
-                        else [type(geography_payload).__name__]
-                    ),
-                    "row_fields": sorted(str(key) for key in preview[0].keys()) if preview else [],
-                    "state_labels": [
-                        str(row.get("state_name") or row.get("state") or row.get("name") or "")
-                        for row in preview
-                    ],
-                    "sample": preview[:1],
-                })
-                logger.warning(
-                    "CEDA v1 geography catalogue has no usable %s geography for %s",
-                    state_name,
-                    commodity,
-                )
+        # The CEDA Swagger contract describes geographies as a shared
+        # states-and-districts catalogue; it is not commodity-scoped.
+        geography_payload = self._get("agmarknet/geographies")
+        geography_rows = self._data(geography_payload, "geographies")
+        state_row = next(
+            (
+                row for row in geography_rows
+                if str(row.get("state_name") or "").casefold() == state_name.casefold()
+            ),
+            None,
+        )
+        districts: dict[int, str] = {}
+        state_id: int | None = None
+        if state_row:
+            raw_state_id = state_row.get("state_id")
+            if raw_state_id is not None:
+                state_id = int(raw_state_id)
+            for district in state_row.get("districts") or []:
+                district_id = district.get("district_id")
+                district_name = district.get("district_name")
+                if district_id is not None and district_name:
+                    districts[int(district_id)] = str(district_name)
 
-        if not geographies:
+        if state_id is None or not districts:
+            preview = geography_rows[:5]
+            diagnostics = {
+                "response_fields": (
+                    sorted(str(key) for key in geography_payload.keys())
+                    if isinstance(geography_payload, dict)
+                    else [type(geography_payload).__name__]
+                ),
+                "row_fields": sorted(str(key) for key in preview[0].keys()) if preview else [],
+                "state_labels": [
+                    str(row.get("state_name") or row.get("state") or row.get("name") or "")
+                    for row in preview
+                ],
+                "sample": preview[:1],
+            }
             raise ValueError(
                 f"CEDA v1 geography catalogue did not contain usable {state_name} "
-                f"records. Diagnostics: {geography_diagnostics[:2]}"
+                f"records. Diagnostics: {diagnostics}"
             )
+
+        geographies = {
+            commodity: (state_id, districts)
+            for commodity in wanted
+        }
         return wanted, geographies
 
     def _date_range(self, start_date: date | None, end_date: date | None) -> tuple[str, str]:

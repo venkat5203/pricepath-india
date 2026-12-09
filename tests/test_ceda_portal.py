@@ -34,16 +34,16 @@ class FakeSession:
                 {"commodity_id": 22, "commodity_name": "Rice"},
             ]}})
         if url.endswith("/agmarknet/geographies"):
-            if not params or params.get("commodity_id") not in {19, 20, 21, 22}:
+            if params:
                 return FakeResponse({"geographies": []})
-            return FakeResponse({"geographies": [{
+            return FakeResponse({"output": {"geographies": [{
                 "state_id": 36,
                 "state_name": "Telangana",
                 "districts": [
                     {"district_id": 601, "district_name": "Hyderabad"},
                     {"district_id": 602, "district_name": "Rangareddy"},
                 ],
-            }]})
+            }]}})
         raise AssertionError(url)
 
     def post(self, url, json=None, timeout=None):
@@ -100,7 +100,7 @@ def test_current_ceda_api_uses_bearer_key_and_district_level_requests(monkeypatc
         params for url, params in source.session.gets
         if url.endswith("/agmarknet/geographies")
     ]
-    assert [params["commodity_id"] for params in geography_queries] == [19, 20, 21, 22]
+    assert geography_queries == [None]
     onion = next(record for record in records if record["commodity"] == "Onion")
     assert len(records) == 1
     assert onion["source"] == "CEDA_AGMARKNET_V1"
@@ -130,7 +130,7 @@ def test_current_ceda_api_keeps_arrival_quantity_separate_and_unconverted(monkey
         params for url, params in source.session.gets
         if url.endswith("/agmarknet/geographies")
     ]
-    assert [params["commodity_id"] for params in geography_queries] == [19, 20, 21, 22]
+    assert geography_queries == [None]
     onion = next(record for record in records if record["commodity"] == "Onion")
 
     assert len(records) == 1
