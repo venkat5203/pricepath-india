@@ -675,7 +675,9 @@ async function refreshWeeklyBriefing() {
     try { briefing = await request("/analytics/weekly-briefing?window_days=7"); }
     catch (briefingError) { briefing = await buildClientBriefingFallback(); }
     state.briefing = briefing;
+    renderDailyRates();
     state.dailyHistory = await request("/prices?source=observed&limit=20000").catch(() => []);
+    renderDailyRates();
     renderDailyRates();
     lastBriefingLoadAt = Date.now();
     $("briefNotice").hidden = true;
@@ -742,7 +744,7 @@ function sparklineMarkup(item) {
   const byDate = new Map();
   history.forEach((row) => byDate.set(String(row.observed_date).slice(0, 10), Number(row.price_value)));
   const points = [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-8).map((entry) => entry[1]).filter(Number.isFinite);
-  if (points.length < 2) return '<div class="spark-empty">Trend will appear as more reports arrive</div>';
+  if (points.length < 2) return '<div class="spark-empty">Loading recent trend…</div>';
   const min = Math.min(...points);
   const max = Math.max(...points);
   const span = max - min || Math.max(1, Math.abs(max) * 0.04);
