@@ -178,7 +178,7 @@ footer a{color:var(--forest);text-decoration:none;font-weight:650}
 footer a:hover{text-decoration:underline}
 .ceda-attribution{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}
 .ceda-attribution img{width:118px;max-height:27px;object-fit:contain;object-position:left center}
-@media(max-width:1150px){
+@media(max-width:1360px){
   .shell{grid-template-columns:205px minmax(0,1fr)}
   .main{padding:30px 24px}
   .topbar{align-items:flex-start;flex-direction:column}
