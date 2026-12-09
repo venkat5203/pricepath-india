@@ -41,13 +41,13 @@ class Settings:
     ceda_sync_interval_seconds: int = int(os.getenv("CEDA_SYNC_INTERVAL_SECONDS", "2592000"))
     ceda_rate_limit_backoff_seconds: int = int(os.getenv("CEDA_RATE_LIMIT_BACKOFF_SECONDS", "86400"))
     auto_sync_on_start: bool = os.getenv("AUTO_SYNC_ON_START", "true").lower() == "true"
-    # Hosted AI uses OpenAI Responses API. The key must stay in the backend environment.
-    openai_api_key: str = os.getenv("OPENAI_API_KEY", "").strip()
-    openai_model: str = os.getenv("OPENAI_MODEL", "gpt-5.4-mini").strip()
-    openai_base_url: str = os.getenv(
-        "OPENAI_BASE_URL", "https://api.openai.com/v1"
+    # Hosted AI uses Google's Gemini Interactions API. Keep its key server-side.
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+    gemini_base_url: str = os.getenv(
+        "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
     ).rstrip("/")
-    openai_timeout_seconds: int = int(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
+    gemini_timeout_seconds: int = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "25"))
     ai_explain_bridge_token: str = os.getenv("AI_EXPLAIN_BRIDGE_TOKEN", "").strip()
     ollama_enabled: bool = os.getenv("OLLAMA_ENABLED", "false").lower() == "true"
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")

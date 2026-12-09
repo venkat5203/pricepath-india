@@ -21,8 +21,8 @@ RATEORA investigates the path from upstream market prices to retail prices and t
 - Opens with a shopper-first question box: people ask why a food price changed in ordinary language; charts, detailed rows and source operations are kept in an optional research view.
 - Builds a compact evidence packet from the selected price series, closely matched wholesale signals and exact-area mandi arrivals. The answer must say when the records are stale or insufficient.
 - Routes on-demand grocery-price questions through the Render evidence API, which selects the exact source, unit and report dates shown on the card before generating an answer. The same backend supports the weekly briefing.
-- Routes Vercel-sourced poultry and Hyderabad shop-price evidence through a separate authenticated server-to-server bridge; the OpenAI key is never sent to browser code or stored on Vercel.
-- Offers hosted OpenAI Responses API explanations when OPENAI_API_KEY is configured on Render, optional local Ollama for development, and a deterministic shopper-friendly evidence summary as a clearly labelled fallback. The AI must not invent causes that are not in the evidence.
+- Routes Vercel-sourced poultry and Hyderabad shop-price evidence through a separate authenticated server-to-server bridge; the Google Gemini key is never sent to browser code or stored on Vercel.
+- Offers hosted Google Gemini Interactions API explanations when GEMINI_API_KEY is configured on Render, optional local Ollama for development, and a deterministic shopper-friendly evidence summary as a clearly labelled fallback. The AI must not invent causes that are not in the evidence.
 - Includes an explicitly labelled synthetic data generator and event simulator for testing the event-driven path without pretending that generated records are real market observations.
 - Serves a FastAPI API, a simple consumer-facing browser experience and a separate research view. The browser sync interaction returns immediately and reports each source's progress.
 
@@ -58,13 +58,13 @@ DoCA is useful for national retail and wholesale price monitoring. AGMARKNET/CED
 
 See [Competitive Positioning](docs/COMPETITIVE_POSITIONING.md) for how RATEORA differs from financial charting, economic indicator and retail price-monitoring platforms, and what would make later releases more defensible.
 
-### Activate OpenAI explanations
+### Activate Google Gemini explanations
 
-Add OPENAI_API_KEY to the Render API service Environment only. OPENAI_MODEL is configurable there and defaults to gpt-5.4-mini. Do not put the OpenAI key in Vercel, browser JavaScript, source control or a public issue.
+Add GEMINI_API_KEY to the Render API service Environment only. GEMINI_MODEL is configurable there and defaults to gemini-3.5-flash-lite. Do not put the Google Gemini key in Vercel, browser JavaScript, source control or a public issue.
 
-AI_EXPLAIN_BRIDGE_TOKEN is a separate random server-to-server secret configured on both Render and Vercel. It authenticates the Vercel function when it forwards a selected price card to the Render evidence service. It is not an OpenAI credential and does not incur model usage.
+AI_EXPLAIN_BRIDGE_TOKEN is a separate random server-to-server secret configured on both Render and Vercel. It authenticates the Vercel function when it forwards a selected price card to the Render evidence service. It is not a Gemini model credential and does not incur model usage.
 
-The OpenAI Responses request uses store:false and a bounded output-token limit. When OPENAI_API_KEY is absent or the provider is unavailable, the application returns a factual, clearly labelled fallback. No key or model-generated answer is fabricated.
+The Google Gemini Interactions request uses store:false so the request and response are not retained as a server-side interaction. When GEMINI_API_KEY is absent or the provider is unavailable, the application returns a factual, clearly labelled fallback. No key or model-generated answer is fabricated.
 
 ## Architecture
 
@@ -95,7 +95,7 @@ DoCA retail + wholesale pages           CEDA / AGMARKNET API
                              |
                  Shopper question endpoint
                              |
-          OpenAI Responses / local Ollama / fallback
+          Google Gemini Interactions / local Ollama / fallback
                              |
              Optional Streamlit research view
 
@@ -269,7 +269,7 @@ pytest -q
 | GET | `/market-arrivals` | Market-arrival quantities stored separately from prices |
 | GET | `/analytics/spreads` | Matched retail/wholesale differences |
 | GET | `/analytics/asymmetry` | Exploratory pass-through regression |
-| GET | `/analytics/explain` | Plain-language price answer using matched evidence; OpenAI, local Ollama or clearly labelled fallback |
+| GET | `/analytics/explain` | Plain-language price answer using matched evidence; Google Gemini, local Ollama or clearly labelled fallback |
 | POST | `/analytics/basket` | User-defined basket expenditure comparison |
 | POST | `/sync` | Queue a public-source refresh and return immediately (202); one active job and a 10-minute cooldown are enforced |
 | GET | `/sync/status/{sync_id}` | Show per-source queued/running/success/failed status, row counts and observation dates |
@@ -283,7 +283,7 @@ pytest -q
 
 ### Hosted AI explanations
 
-For the hosted app, add `OPENAI_API_KEY` to the Render API service environment. Keep it on the backend only; never place it in Vercel browser variables, JavaScript, GitHub or `.env.example`. `OPENAI_MODEL` defaults to `gpt-5.4-mini` and can be changed in Render. Each shopper question can call the model and may incur API usage charges under the API account. The app sends only the selected evidence packet and the shopper's question; the model is instructed to write a short answer and not invent causes. If the key is absent or the AI request fails, the app shows a factual, rule-based summary and labels it as such.
+For the hosted app, add `GEMINI_API_KEY` to the Render API service environment. Keep it on the backend only; never place it in Vercel browser variables, JavaScript, GitHub or `.env.example`. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite` and can be changed in Render. The selected Gemini model has a free tier with usage limits; verify the current limits in Google AI Studio. Google's free tier may use submitted content to improve its products, so send only the price evidence and shopper question, not personal or sensitive information. The app sends only the selected evidence packet and the shopper's question; the model is instructed to write a short answer and not invent causes. If the key is absent or the AI request fails, the app shows a factual, rule-based summary and labels it as such.
 
 For local development, install [Ollama](https://ollama.com/), pull a small local model (for example `ollama pull llama3.2:3b`), then set `OLLAMA_ENABLED=true` in `.env`. This local option is not used by the hosted Render service.
 
@@ -318,7 +318,7 @@ This project code is intended as a portfolio/research scaffold. Check each sourc
 - Adds the bearer-authenticated CEDA Data Portal v1 connector for Telangana district-level price and quantity records; the legacy public API remains the fallback when the key is absent.
 - Adds immediate-return background sync jobs and `GET /sync/status/{sync_id}` so the browser can show each source as queued, running, successful or failed with saved-row counts and observation dates.
 - Starts a consumer-first browser experience with natural-language price questions; the analyst dashboard remains available under Research view.
-- Adds a backend-only OpenAI Responses API adapter, a per-client question limit and an evidence-only prompt. AI remains off until `OPENAI_API_KEY` is added to Render.
+- Adds a backend-only Google Gemini Interactions API adapter, a per-client question limit and an evidence-only prompt. AI remains off until `GEMINI_API_KEY` is added to Render.
 - Reworks the browser dashboard with a forest-green, terracotta, harvest-gold and muted-plum research palette, plain-language definitions for retail/wholesale/mandi observations, and an independent unit filter.
 - Keeps CEDA v1 source units unconverted until the provider declares them; a separate unit view prevents mixing unknown values with normalized ₹/kg lines.
 - CEDA API keys are stored only in the Render service environment as `CEDA_API_KEY`; they are never sent to Vercel or browser code.

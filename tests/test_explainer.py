@@ -20,15 +20,15 @@ def test_stale_observation_is_not_presented_as_current_cause():
     assert "cannot reliably explain today's shop price" in text
 
 
-def test_openai_responses_api_uses_only_supplied_evidence(monkeypatch):
+def test_gemini_interactions_api_uses_only_supplied_evidence(monkeypatch):
     monkeypatch.setattr(
         explainer,
         "settings",
         SimpleNamespace(
-            openai_api_key="test-secret",
-            openai_model="gpt-5.4-mini",
-            openai_base_url="https://api.openai.com/v1",
-            openai_timeout_seconds=25,
+            gemini_api_key="test-secret",
+            gemini_model="gemini-3.5-flash-lite",
+            gemini_base_url="https://generativelanguage.googleapis.com/v1beta",
+            gemini_timeout_seconds=25,
             ollama_enabled=False,
         ),
     )
@@ -40,10 +40,10 @@ def test_openai_responses_api_uses_only_supplied_evidence(monkeypatch):
 
         def json(self):
             return {
-                "output": [{
-                    "type": "message",
+                "steps": [{
+                    "type": "model_output",
                     "content": [{
-                        "type": "output_text",
+                        "type": "text",
                         "text": "Onion prices rose in the reported period. The available records do not prove why.",
                     }],
                 }]
@@ -63,20 +63,20 @@ def test_openai_responses_api_uses_only_supplied_evidence(monkeypatch):
         "Why are onion prices increasing?",
     )
 
-    assert result["mode"] == "openai"
+    assert result["mode"] == "gemini"
     assert "do not prove why" in result["explanation"]
-    assert captured["url"] == "https://api.openai.com/v1/responses"
-    assert captured["headers"]["Authorization"] == "Bearer test-secret"
-    assert captured["body"]["model"] == "gpt-5.4-mini"
+    assert captured["url"] == "https://generativelanguage.googleapis.com/v1beta/interactions"
+    assert captured["headers"]["x-goog-api-key"] == "test-secret"
+    assert captured["body"]["model"] == "gemini-3.5-flash-lite"
     assert "Why are onion prices increasing?" in captured["body"]["input"]
     assert captured["body"]["store"] is False
 
 
-def test_no_openai_key_returns_clearly_labelled_factual_fallback(monkeypatch):
+def test_no_gemini_key_returns_clearly_labelled_factual_fallback(monkeypatch):
     monkeypatch.setattr(
         explainer,
         "settings",
-        SimpleNamespace(openai_api_key="", ollama_enabled=False),
+        SimpleNamespace(gemini_api_key="", ollama_enabled=False),
     )
     result = explainer.explain_with_ai({
         "commodity": "Tomato",
@@ -132,11 +132,11 @@ def test_explanation_fallback_does_not_claim_unverified_cause():
     assert "do not confirm the exact reason" in answer
 
 
-def test_question_reaches_deterministic_fallback_without_openai_key(monkeypatch):
+def test_question_reaches_deterministic_fallback_without_gemini_key(monkeypatch):
     monkeypatch.setattr(
         explainer,
         "settings",
-        SimpleNamespace(openai_api_key="", ollama_enabled=False),
+        SimpleNamespace(gemini_api_key="", ollama_enabled=False),
     )
     result = explainer.explain_with_ai(
         {
@@ -158,15 +158,15 @@ def test_question_reaches_deterministic_fallback_without_openai_key(monkeypatch)
     assert "familiar alternative" in result["explanation"]
 
 
-def test_openai_provider_429_logs_account_error_code(monkeypatch, caplog):
+def test_gemini_provider_429_logs_account_error_code(monkeypatch, caplog):
     monkeypatch.setattr(
         explainer,
         "settings",
         SimpleNamespace(
-            openai_api_key="test-secret",
-            openai_model="gpt-5.4-mini",
-            openai_base_url="https://api.openai.com/v1",
-            openai_timeout_seconds=25,
+            gemini_api_key="test-secret",
+            gemini_model="gemini-3.5-flash-lite",
+            gemini_base_url="https://generativelanguage.googleapis.com/v1beta",
+            gemini_timeout_seconds=25,
             ollama_enabled=False,
         ),
     )
@@ -177,9 +177,9 @@ def test_openai_provider_429_logs_account_error_code(monkeypatch, caplog):
         def json(self):
             return {
                 "error": {
-                    "type": "insufficient_quota",
-                    "code": "insufficient_quota",
-                    "message": "You exceeded your current quota.",
+                    "status": "RESOURCE_EXHAUSTED",
+                    "code": 429,
+                    "message": "Resource exhausted.",
                 }
             }
 
@@ -190,5 +190,5 @@ def test_openai_provider_429_logs_account_error_code(monkeypatch, caplog):
     result = explainer.explain_with_ai({"commodity": "Onion"}, "Why did it change?")
 
     assert result["mode"] == "deterministic_fallback"
-    assert "error_code=insufficient_quota" in caplog.text
+    assert "error_status=RESOURCE_EXHAUSTED" in caplog.text
     assert "test-secret" not in caplog.text

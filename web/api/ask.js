@@ -169,7 +169,7 @@ export default async function handler(request, response) {
       { label: "How Hood compares local shop listings", url: "https://thehoodapp.in/price" },
     ];
   } else {
-    // Resolve the exact selected series on Render, where the OpenAI key is held.
+    // Resolve the exact selected series on Render, where the Gemini key is held.
     const apiBase = String(process.env.PRICEPATH_API_BASE_URL || "").replace(/\/$/, "");
     if (!apiBase) {
       return response.status(503).json({

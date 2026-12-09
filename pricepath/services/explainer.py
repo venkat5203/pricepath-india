@@ -103,22 +103,66 @@ def deterministic_explanation(metrics: dict[str, Any], question: str | None = No
 
 
 def _response_text(payload: dict[str, Any]) -> str:
+    """Extract final text from a Gemini Interactions API response."""
     direct = payload.get("output_text")
     if isinstance(direct, str) and direct.strip():
         return direct.strip()
+
     parts: list[str] = []
-    for item in payload.get("output", []):
-        if not isinstance(item, dict) or item.get("type") != "message":
+    for step in payload.get("steps", []):
+        if not isinstance(step, dict) or step.get("type") != "model_output":
             continue
-        for content in item.get("content", []):
-            if isinstance(content, dict) and content.get("type") == "output_text":
-                value = content.get("text")
+        content = step.get("content", [])
+        if not isinstance(content, list):
+            continue
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "text":
+                value = item.get("text")
                 if isinstance(value, str) and value.strip():
                     parts.append(value.strip())
+
     return "\n".join(parts).strip()
 
 
-def _ask_openai(metrics: dict[str, Any], question: str) -> str:
+def _gemini_complete(prompt: str) -> str:
+    """Send one stateless prompt to Gemini. The API key never leaves the backend."""
+    response = requests.post(
+        f"{settings.gemini_base_url}/interactions",
+        headers={
+            "x-goog-api-key": settings.gemini_api_key,
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": settings.gemini_model,
+            "input": prompt,
+            "store": False,
+        },
+        timeout=settings.gemini_timeout_seconds,
+    )
+    status_code = int(getattr(response, "status_code", 200))
+    if status_code >= 400:
+        try:
+            error_payload = response.json()
+        except (ValueError, TypeError):
+            error_payload = {}
+        provider_error = error_payload.get("error", {}) if isinstance(error_payload, dict) else {}
+        if not isinstance(provider_error, dict):
+            provider_error = {}
+        logger.warning(
+            "Gemini request rejected: status=%s error_status=%s error_code=%s message=%s",
+            status_code,
+            str(provider_error.get("status", "unknown"))[:100],
+            str(provider_error.get("code", "unknown"))[:100],
+            str(provider_error.get("message", "No provider detail returned."))[:500],
+        )
+    response.raise_for_status()
+    result = _response_text(response.json())
+    if not result:
+        raise ValueError("Gemini returned no text.")
+    return result
+
+
+def _ask_gemini(metrics: dict[str, Any], question: str) -> str:
     instructions = (
         "You are the evidence-grounded everyday food-price guide for Indian households. "
         "Write in the same language as the shopper's question when possible (including simple English, Hindi or Telugu). "
@@ -137,46 +181,13 @@ def _ask_openai(metrics: dict[str, Any], question: str) -> str:
         "Do not confuse a suggested wholesale price, live-bird rate or national average with a local dressed-meat shop price. "
         "Do not mention model names, datasets, JSON or technical jargon."
     )
-    response = requests.post(
-        f"{settings.openai_base_url}/responses",
-        headers={
-            "Authorization": f"Bearer {settings.openai_api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": settings.openai_model,
-            "instructions": instructions,
-            "input": (
-                "Shopper question: " + question + "\n\n"
-                "Verified evidence (JSON; use only these facts):\n"
-                + json.dumps(metrics, ensure_ascii=False, default=str)
-            ),
-            "max_output_tokens": 420,
-            "store": False,
-        },
-        timeout=settings.openai_timeout_seconds,
+    prompt = (
+        instructions
+        + "\n\nShopper question: " + question
+        + "\n\nVerified evidence (JSON; use only these facts):\n"
+        + json.dumps(metrics, ensure_ascii=False, default=str)
     )
-    status_code = int(getattr(response, "status_code", 200))
-    if status_code >= 400:
-        try:
-            error_payload = response.json()
-        except (ValueError, TypeError):
-            error_payload = {}
-        provider_error = error_payload.get("error", {}) if isinstance(error_payload, dict) else {}
-        if not isinstance(provider_error, dict):
-            provider_error = {}
-        logger.warning(
-            "OpenAI request rejected: status=%s error_type=%s error_code=%s message=%s",
-            status_code,
-            str(provider_error.get("type", "unknown"))[:80],
-            str(provider_error.get("code", "unknown"))[:100],
-            str(provider_error.get("message", "No provider detail returned."))[:500],
-        )
-    response.raise_for_status()
-    result = _response_text(response.json())
-    if not result:
-        raise ValueError("OpenAI returned no text.")
-    return result
+    return _gemini_complete(prompt)
 
 
 def _ask_ollama(metrics: dict[str, Any], question: str) -> str:
@@ -198,18 +209,18 @@ def _ask_ollama(metrics: dict[str, Any], question: str) -> str:
 
 
 def explain_with_ai(metrics: dict[str, Any], question: str | None = None) -> dict[str, Any]:
-    """Return a plain-language evidence summary; hosted OpenAI is optional and secret-backed."""
+    """Return a Gemini answer, optional local answer, or an explicitly labelled fallback."""
     question = question or f"Why did {metrics.get('commodity', 'this item')} prices change?"
     fallback = deterministic_explanation(metrics, question)
-    if settings.openai_api_key:
+    if settings.gemini_api_key:
         try:
             return {
-                "mode": "openai",
-                "model": settings.openai_model,
-                "explanation": _ask_openai(metrics, question),
+                "mode": "gemini",
+                "model": settings.gemini_model,
+                "explanation": _ask_gemini(metrics, question),
             }
-        except (requests.RequestException, ValueError, KeyError) as exc:
-            logger.warning("OpenAI explanation unavailable; using verified fallback: %s", exc)
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            logger.warning("Gemini explanation unavailable; using verified fallback: %s", exc)
             return {
                 "mode": "deterministic_fallback",
                 "explanation": fallback,
@@ -225,7 +236,6 @@ def explain_with_ai(metrics: dict[str, Any], question: str | None = None) -> dic
         "explanation": fallback,
         "fallback_reason": "AI is not connected yet. This is a factual data summary, not a generated AI answer.",
     }
-
 
 
 def _weekly_fallback_explanation(item: dict[str, Any]) -> str:
@@ -280,12 +290,12 @@ def explain_weekly_moves(items: list[dict[str, Any]]) -> dict[str, Any]:
         f"{unchanged} changed very little. The wholesale comparison is a clue "
         "about wider price pressure, not proof of the exact cause."
     )
-    if not settings.openai_api_key or not items:
+    if not settings.gemini_api_key or not items:
         return {
             "mode": "deterministic_fallback",
             "overview": overview,
             "explanations": explanations,
-            "fallback_reason": "OPENAI_API_KEY is not configured on the backend.",
+            "fallback_reason": "GEMINI_API_KEY is not configured on the backend.",
         }
 
     evidence = []
@@ -323,29 +333,15 @@ def explain_weekly_moves(items: list[dict[str, Any]]) -> dict[str, Any]:
         "stable when no previous report exists."
     )
     try:
-        response = requests.post(
-            f"{settings.openai_base_url}/responses",
-            headers={
-                "Authorization": f"Bearer {settings.openai_api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": settings.openai_model,
-                "instructions": instructions,
-                "input": (
-                    "Create this week's market brief using only these verified "
-                    "observations:\n" + json.dumps(evidence, ensure_ascii=False)
-                ),
-                "max_output_tokens": 2600,
-                "store": False,
-            },
-            timeout=settings.openai_timeout_seconds,
+        raw = _gemini_complete(
+            instructions
+            + "\n\nCreate this week's market brief using only these verified observations:\n"
+            + json.dumps(evidence, ensure_ascii=False)
         )
-        response.raise_for_status()
-        raw = _response_text(response.json())
         cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            cleaned = cleaned.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+        fence = chr(96) * 3
+        if cleaned.startswith(fence):
+            cleaned = cleaned.split("\n", 1)[-1].rsplit(fence, 1)[0].strip()
         generated = json.loads(cleaned)
         generated_items = generated.get("items", [])
         for result in generated_items:
@@ -355,12 +351,12 @@ def explain_weekly_moves(items: list[dict[str, Any]]) -> dict[str, Any]:
                 explanations[name] = explanation
         generated_overview = str(generated.get("overview", "")).strip()
         return {
-            "mode": "openai",
+            "mode": "gemini",
             "overview": generated_overview or overview,
             "explanations": explanations,
         }
     except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
-        logger.warning("Weekly AI brief unavailable; using verified fallback: %s", exc)
+        logger.warning("Weekly Gemini brief unavailable; using verified fallback: %s", exc)
         return {
             "mode": "deterministic_fallback",
             "overview": overview,

@@ -157,7 +157,7 @@ def health() -> dict[str, Any]:
         total = conn.execute("SELECT COUNT(*) AS n FROM price_observations").fetchone()["n"]
         arrivals = conn.execute("SELECT COUNT(*) AS n FROM market_arrivals").fetchone()["n"]
     ceda_api_mode = "current_data_portal" if getattr(settings, "ceda_api_key", "") else "legacy_fallback"
-    ai_mode = "openai" if settings.openai_api_key else (
+    ai_mode = "gemini" if settings.gemini_api_key else (
         "local_ollama" if settings.ollama_enabled else "deterministic_fallback"
     )
     return {"status": "ok", "observations": total, "market_arrivals": arrivals,
@@ -482,7 +482,7 @@ def analytics_explain(
         ],
     }
     answer = explain_with_ai(evidence, question)
-    answer["ai_available"] = answer.get("mode") in {"openai", "local_ollama"}
+    answer["ai_available"] = answer.get("mode") in {"gemini", "local_ollama"}
     answer["evidence"] = evidence
     return answer
 
@@ -555,7 +555,7 @@ def analytics_explain_external(
         "shop_count": payload.shop_count,
     }
     result = explain_with_ai(evidence, payload.question.strip())
-    result["ai_available"] = result.get("mode") in {"openai", "local_ollama"}
+    result["ai_available"] = result.get("mode") in {"gemini", "local_ollama"}
     result["evidence"] = evidence
     return result
 

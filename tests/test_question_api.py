@@ -43,7 +43,7 @@ def test_question_explainer_does_not_substitute_national_price_for_city(monkeypa
     monkeypatch.setattr(api, "_ask_requests", {})
     monkeypatch.setattr(api, "_ask_rate_lock", Lock())
     monkeypatch.setattr(api, "series_summaries", lambda source_mode: [_summary("India")])
-    monkeypatch.setattr(api, "settings", SimpleNamespace(openai_api_key="", ollama_enabled=False))
+    monkeypatch.setattr(api, "settings", SimpleNamespace(gemini_api_key="", ollama_enabled=False))
     called = []
     monkeypatch.setattr(api, "explain_with_ai", lambda *args: called.append(args))
 
@@ -144,7 +144,7 @@ def test_question_explainer_honours_selected_wholesale_market_level(monkeypatch)
         return result
 
     monkeypatch.setattr(api, "load_prices", load_matching_prices)
-    monkeypatch.setattr(api, "settings", SimpleNamespace(openai_api_key="", ollama_enabled=False))
+    monkeypatch.setattr(api, "settings", SimpleNamespace(gemini_api_key="", ollama_enabled=False))
     monkeypatch.setattr(
         api,
         "explain_with_ai",

@@ -1272,7 +1272,7 @@ function openPriceAssistant(item) {
   $("priceAiMessages").replaceChildren();
   addAssistantMessage("assistant", "I'll use the dated report for this item, compare matching market evidence where it exists, and separate confirmed facts from possible explanations. Ask me what changed or what you can do next.");
   $("priceAiStatus").textContent = state.aiAuthReady
-    ? "Secure sign-in available · model checked when you ask"
+    ? "Secure backend connection available · model checked when you ask"
     : "On-demand assistant · model connection not verified";
   $("priceAiInput").value = "";
   if (!dialog.open) dialog.showModal();

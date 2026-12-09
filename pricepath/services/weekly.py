@@ -191,7 +191,7 @@ def build_weekly_briefing(window_days: int = 7) -> dict[str, Any]:
         },
         "story": ai_result["overview"],
         "ai_mode": ai_result["mode"],
-        "ai_available": ai_result["mode"] == "openai",
+        "ai_available": ai_result["mode"] == "gemini",
         "ai_fallback_reason": ai_result.get("fallback_reason"),
         "retail_prices": retail,
         "wholesale_prices": wholesale,

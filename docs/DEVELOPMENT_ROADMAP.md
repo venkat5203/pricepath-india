@@ -10,7 +10,7 @@ RATEORA is an everyday food-price information product for Indian households. It 
 - Hyderabad local shop snapshots for eggs, dressed chicken curry cut and mutton curry cut, including low/typical/high prices, shop counts and update times.
 - NECC-zone egg references and live-bird broiler market prices, labelled separately from shop prices.
 - NFDB fish-market portal link and Telangana market directory. Fish prices are not yet ingested into RATEORA cards.
-- On-demand, item-specific explanation dialog. Grocery questions are routed to Render's exact-series evidence service; poultry and local shop snapshots use a dedicated authenticated Vercel-to-Render bridge. Actual OpenAI inference remains inactive until OPENAI_API_KEY is added to Render.
+- On-demand, item-specific explanation dialog. Grocery questions are routed to Render's exact-series evidence service; poultry and local shop snapshots use a dedicated authenticated Vercel-to-Render bridge. Google Gemini is configured on Render; verify live inference and monitor the free-tier rate limits before wider launch.
 - Automatic time/weather theme with manual Light and Dark overrides.
 - Daily GitHub Actions source refresh, GitHub CI, Vercel production deployment and the existing Render API.
 - Branding updated to RATEORA in the consumer UI; the current Vercel URL and technical repository/environment identifiers remain unchanged.
@@ -19,7 +19,7 @@ RATEORA is an everyday food-price information product for Indian households. It 
 
 ### 1. Finish launch readiness
 
-- Add OPENAI_API_KEY to the Render API service only. Confirm model access and configure provider-side spend notifications/limits before public use; do not enable automatic top-ups by default.
+- GEMINI_API_KEY is configured on the Render API service. Verify successful production answers and monitor Google AI Studio usage and free-tier limits; do not enable paid billing or automatic top-ups by default.
 - Verify the official IP India wordmark and phonetic search for RATEORA in the relevant goods/services classes. A web search is not legal clearance.
 - Register a preferred domain after the trademark check, attach it to Vercel, and retain the current Vercel URL as a redirect.
 - Add privacy, terms, source methodology, contact and correction/report-an-issue pages.
@@ -49,7 +49,7 @@ RATEORA is an everyday food-price information product for Indian households. It 
 
 ### 4. Make the AI genuinely useful
 
-- The secure model proxy and exact-evidence path are implemented; activate actual inference by configuring OPENAI_API_KEY on Render after the usage budget is set.
+- The secure model proxy and exact-evidence path are implemented; verify that configured Gemini inference succeeds in production, then monitor free-tier usage and rate limits.
 - Return answers with the exact item, market, unit, date and clickable sources. The explainer now uses the exact pair of dates displayed on the selected card, including matching wholesale dates when available.
 - Separate confirmed observations from possible contributing factors and explain uncertainty in plain language.
 - Give practical household options (compare the same cut/unit, check nearby shops, plan quantities, consider substitutes) without claiming these control market prices.
