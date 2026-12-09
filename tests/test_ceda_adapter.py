@@ -21,12 +21,12 @@ class FakeSession:
 
     def get(self, url, params=None, timeout=None):
         if url.endswith("/states"):
-            return FakeResponse({"data": [{"state_id": 36, "state_name": "Telangana"}]})
+            return FakeResponse({"data": [{"census_state_id": 36, "census_state_name": "Telangana"}]})
         if url.endswith("/commodities"):
             return FakeResponse({"data": [
-                {"commodity_id": 81, "commodity_name": "Onion"},
-                {"commodity_id": 82, "commodity_name": "Broken Rice"},
-                {"commodity_id": 83, "commodity_name": "Rice"},
+                {"commodity_id": 81, "commodity_disp_name": "Onion"},
+                {"commodity_id": 82, "commodity_disp_name": "Broken Rice"},
+                {"commodity_id": 83, "commodity_disp_name": "Rice"},
             ]})
         raise AssertionError(url)
 
@@ -40,7 +40,7 @@ class FakeSession:
             }]})
         if url.endswith("/quantities"):
             return FakeResponse({"data": [{
-                "t": "2026-12-01T00:00:00Z", "q": 125,
+                "t": "2026-12-01T00:00:00Z", "qty": 125,
                 "market": "Test Mandi", "district": "Hyderabad", "variety": "Local"
             }]})
         raise AssertionError(url)
@@ -55,6 +55,7 @@ def test_ceda_adapter_converts_public_api_field_names_and_quintal_price_to_kg():
         start_date=date(2026, 1, 1), end_date=date(2026, 12, 1)
     )
     assert len(records) == 2
+    assert all(payload["chart_type"] == "map" for _, payload in adapter.session.posts)
     onion = next(row for row in records if row["commodity"] == "Onion")
     assert onion["price_value"] == 45.0
     assert onion["base_unit"] == "kg"

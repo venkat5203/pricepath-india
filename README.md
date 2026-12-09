@@ -11,7 +11,7 @@ PRICEPATH investigates the path from upstream market prices to retail prices and
 - Ingests market arrival quantities into a separate table, preserving the upstream-reported unit and refusing to guess a unit when the API does not expose one.
 - Provides source coverage, freshness and exact-matchability audits so the user can see which datasets are suitable for which analyses.
 - Normalizes published prices to a comparable unit (for example, ₹/100 kg to ₹/kg) while retaining the published unit and source metadata.
-- Stores immutable source identifiers and retrieval times in SQLite.
+- Stores immutable source identifiers and retrieval times in Supabase PostgreSQL in production, with SQLite for local development and tests.
 - Validates mandatory fields, positive prices and observation dates; rejected records are written to a quality-issue table.
 - Calculates observed price trends and same-date retail/wholesale gaps only when product, geography, date, source and normalized units match.
 - Provides an exploratory asymmetric pass-through regression when at least 30 matched observations exist.
@@ -59,7 +59,7 @@ DoCA retail + wholesale pages           CEDA / AGMARKNET API
                              |
                 Validation + data-quality log
                              |
-                   SQLite observation store
+         Supabase PostgreSQL (production) / SQLite (local)
                              |
               +--------------+---------------+
               |              |               |
@@ -278,11 +278,11 @@ This project code is intended as a portfolio/research scaffold. Check each sourc
 
 ## Release 0.2 updates
 
-- CEDA parser now supports current public response field names such as `t`, `p_modal`, `p_min`, `p_max` and `q`.
+- CEDA parser maps the live legacy API's state and commodity metadata aliases (`census_state_id`, `census_state_name`, `commodity_disp_name`) and price/arrival aliases (`t`, `p_modal`, `p_min`, `p_max`, `qty`).
 - Commodity resolution prefers exact names and only allows a partial match when unambiguous.
 - Arrival quantities are persisted in `market_arrivals`, never mixed into `price_observations`.
 - `GET /analytics/coverage`, `GET /analytics/matchability` and `GET /market-arrivals` expose data readiness.
 - DoCA report parsing rejects missing report dates or historical date anchors instead of substituting approximate dates.
 - The Streamlit dashboard displays source-level date coverage, market arrivals and pair-matchability.
 
-The current execution environment has no outbound DNS/network access, so the external endpoints could not be called end-to-end here. The adapter behavior is covered using response fixtures based on the published CEDA field contract. On the Windows machine, run `POST /sync` and inspect `/sources/runs`, `/analytics/coverage` and `/analytics/matchability` to verify the actual current source response and freshness.
+The production integration was verified against the public legacy CEDA API on 9 December 2026. Its live response uses `census_state_id`, `census_state_name`, `commodity_disp_name`, `p_modal`, `p_min`, `p_max` and `qty`; the connector maps these fields explicitly. A sampled Telangana onion query returned data through 30 October 2025, so CEDA observations must be presented as the latest available historical data—not as real-time prices. Check `/sources/runs`, `/analytics/coverage` and `/analytics/matchability` after every sync to verify the latest upstream date and matchable series.

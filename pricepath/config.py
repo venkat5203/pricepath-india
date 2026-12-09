@@ -26,7 +26,7 @@ class Settings:
     ceda_enabled: bool = os.getenv("CEDA_ENABLED", "true").lower() == "true"
     ceda_arrivals_enabled: bool = os.getenv("CEDA_ARRIVALS_ENABLED", "true").lower() == "true"
     ceda_state: str = os.getenv("CEDA_STATE", "Telangana")
-    ceda_lookback_days: int = int(os.getenv("CEDA_LOOKBACK_DAYS", "365"))
+    ceda_lookback_days: int = int(os.getenv("CEDA_LOOKBACK_DAYS", "730"))
     ceda_commodities: tuple[str, ...] = tuple(
         item.strip()
         for item in os.getenv("CEDA_COMMODITIES", "Rice,Onion,Tomato,Potato").split(",")

@@ -76,8 +76,10 @@ class CedaAgmarknetSource:
       POST /prices
       POST /quantities
 
-    The endpoint is a daily market-data source, not an exchange tick feed. CEDA's
-    public examples commonly use `t` for date and `p_modal` for modal price.
+    The endpoint is a daily market-data source, not an exchange tick feed. The
+    live legacy API returns `census_state_*`, `commodity_disp_name`, `t`, `cmdty`,
+    `p_modal`, `p_min`, `p_max` and `qty`. The `map` chart type supplies the
+    district-level daily series used by this adapter.
     """
 
     STATE_ID_FALLBACKS = {"telangana": 36}
@@ -109,8 +111,8 @@ class CedaAgmarknetSource:
     def fetch_state_id(self, state_name: str) -> int:
         rows = _items(self._get("states"))
         for row in rows:
-            name = str(_key(row, ("state", "state_name", "name", "label")) or "")
-            identifier = _key(row, ("state_id", "id", "census_id"))
+            name = str(_key(row, ("state", "state_name", "census_state_name", "name", "label")) or "")
+            identifier = _key(row, ("state_id", "census_state_id", "id", "census_id"))
             if name.casefold() == state_name.casefold() and identifier is not None:
                 return int(identifier)
         fallback = self.STATE_ID_FALLBACKS.get(state_name.casefold())
@@ -123,7 +125,7 @@ class CedaAgmarknetSource:
         rows = _items(self._get("commodities"))
         entries: list[tuple[str, int]] = []
         for row in rows:
-            name = str(_key(row, ("commodity", "commodity_name", "name", "display_name")) or "").strip()
+            name = str(_key(row, ("commodity", "commodity_name", "commodity_disp_name", "name", "display_name")) or "").strip()
             identifier = _key(row, ("commodity_id", "id"))
             if name and identifier is not None:
                 entries.append((name, int(identifier)))
@@ -205,7 +207,7 @@ class CedaAgmarknetSource:
         end = end_date or date.today()
         output: list[dict[str, Any]] = []
         for commodity, commodity_id in commodity_ids.items():
-            payload = self._request_payload(state_id, commodity_id, start, end, "datadownload")
+            payload = self._request_payload(state_id, commodity_id, start, end, "map")
             rows = _items(self._post("prices", payload))
             for row in rows:
                 observed = self._as_date(_key(row, ("date", "reported_date", "arrival_date", "market_date", "price_date", "t")))
@@ -263,7 +265,7 @@ class CedaAgmarknetSource:
             rows = _items(self._post("quantities", payload))
             for row in rows:
                 observed = self._as_date(_key(row, ("date", "reported_date", "arrival_date", "market_date", "t")))
-                quantity = _number(_key(row, ("arrival_qty", "arrivals", "arrival_quantity", "quantity", "q")))
+                quantity = _number(_key(row, ("arrival_qty", "arrivals", "arrival_quantity", "quantity", "qty", "q")))
                 if observed is None or quantity is None:
                     continue
                 geography, market_level, district, market = self._geography(row, state_name)
