@@ -122,6 +122,59 @@ def _sync_ceda_source(
             "next_due_at": details["next_due_at"],
         }
 
+    # A 429 on the prices call also suppresses the arrivals call in this cycle
+    # and prevents the next daily scheduler run from immediately hitting CEDA again.
+    prefix = source_name.rsplit("_", 1)[0]
+    sibling_sources = (f"{prefix}_PRICES", f"{prefix}_ARRIVALS")
+    recent_failures = fetch_all(
+        """SELECT source, error_message, finished_at FROM source_runs
+           WHERE source IN (?, ?) AND status='failed'
+           ORDER BY id DESC LIMIT 4""",
+        sibling_sources,
+    )
+    backoff_seconds = max(
+        60 * 60,
+        int(getattr(settings, "ceda_rate_limit_backoff_seconds", 24 * 60 * 60)),
+    )
+    for failure in recent_failures:
+        error = str(failure.get("error_message") or "")
+        if "429" not in error:
+            continue
+        try:
+            failed_at = datetime.fromisoformat(
+                str(failure.get("finished_at") or "").replace("Z", "+00:00")
+            )
+            if failed_at.tzinfo is None:
+                failed_at = failed_at.replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        age_seconds = (now - failed_at).total_seconds()
+        if 0 <= age_seconds < backoff_seconds:
+            retry_at = failed_at + timedelta(seconds=backoff_seconds)
+            started = utc_now()
+            details = {"sync_id": sync_id} if sync_id else {}
+            details.update({
+                "message": (
+                    "CEDA temporarily rate-limited PRICEPATH. No new CEDA request was made; "
+                    "PRICEPATH will retry after the cooldown."
+                ),
+                "rate_limited_source": failure.get("source"),
+                "rate_limited_at": failed_at.isoformat(),
+                "next_retry_at": retry_at.isoformat(),
+                "backoff_seconds": backoff_seconds,
+            })
+            run_id = start_source_run(source_name, started, details)
+            finish_source_run(run_id, "skipped_rate_limited", details=details)
+            return {
+                "source": source_name,
+                "status": "skipped_rate_limited",
+                "records_received": 0,
+                "records_saved": 0,
+                "duration_ms": 0,
+                "message": details["message"],
+                "next_retry_at": details["next_retry_at"],
+            }
+
     return _sync_source(source_name, fetcher, writer=writer, sync_id=sync_id)
 
 

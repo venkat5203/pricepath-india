@@ -96,6 +96,51 @@ def test_sync_prefers_authenticated_ceda_portal_when_key_is_configured(monkeypat
     assert len(db.fetch_all("SELECT * FROM market_arrivals WHERE source='CEDA_AGMARKNET_V1'")) == 1
 
 
+def test_sync_backs_off_after_ceda_rate_limit(monkeypatch, tmp_path):
+    db_file = tmp_path / "ceda-rate-limit.db"
+    monkeypatch.setattr(db, "database_path", lambda: db_file)
+    db.init_db()
+
+    run_id = db.start_source_run("CEDA_AGMARKNET_V1_PRICES", db.utc_now())
+    db.finish_source_run(
+        run_id,
+        "failed",
+        error_message="CEDA API rate limit reached (429)",
+    )
+
+    monkeypatch.setattr(pipeline, "settings", SimpleNamespace(
+        doca_retail_url="retail",
+        doca_wholesale_url="wholesale",
+        ceda_enabled=True,
+        ceda_arrivals_enabled=True,
+        ceda_api_key="configured-server-side-key",
+        ceda_sync_interval_seconds=30 * 24 * 60 * 60,
+        ceda_rate_limit_backoff_seconds=24 * 60 * 60,
+    ))
+    monkeypatch.setattr(pipeline, "fetch_doca_report", lambda url, price_type: [
+        _price_record(f"{price_type}-rice", price_type, 48.0 if price_type == "retail" else 40.0)
+    ])
+    monkeypatch.setattr(
+        pipeline,
+        "fetch_telangana_ceda_portal_prices",
+        lambda: pytest.fail("rate-limited CEDA prices must not be fetched again"),
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "fetch_telangana_ceda_portal_arrivals",
+        lambda: pytest.fail("rate-limited CEDA arrivals must not be fetched again"),
+    )
+
+    result = pipeline.run_sync(sync_id="rate-limit-skip")
+    ceda_results = result["sources"][2:]
+
+    assert [item["status"] for item in ceda_results] == [
+        "skipped_rate_limited",
+        "skipped_rate_limited",
+    ]
+    assert all("cooldown" in item["message"] for item in ceda_results)
+
+
 def test_sync_skips_recently_successful_monthly_ceda_imports(monkeypatch, tmp_path):
     db_file = tmp_path / "monthly-ceda.db"
     monkeypatch.setattr(db, "database_path", lambda: db_file)
