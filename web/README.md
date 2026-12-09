@@ -12,3 +12,13 @@ After changing variables, redeploy the Vercel project.
 ## Security
 
 The browser makes read-only API calls. The Vercel serverless sync proxy adds the write token server-side. Never put the token in HTML, CSS, browser JavaScript or a public `NEXT_PUBLIC_*` variable.
+
+## Consumer features and server-side sources
+
+- /api/nonveg retrieves date-stamped egg and broiler market cards from Egg & Chicken Rates. It caches the publisher response briefly. Eggs are shown as a suggested NECC-zone reference per egg; broiler rates are live-bird weight, never dressed-meat shop prices.
+- /api/ask accepts an item-specific question and uses the matching PRICEPATH evidence. It calls Vercel AI Gateway server-side using the deployment OIDC token when available, or AI_GATEWAY_API_KEY if one is configured. AI_GATEWAY_MODEL defaults to openai/gpt-5.4-mini. No AI credential is placed in browser JavaScript.
+- The AI dialog is opened only from an individual price card. The route rate-limits questions, limits prompt/history size, uses store: false, and returns a clearly labelled evidence-based fallback if the model connection is unavailable.
+- Automatic appearance uses the visitor's local time and, when the visitor grants browser location permission, current weather from Open-Meteo. The Light and Dark choices are manual overrides and are saved in that browser.
+- Fish rates link to the National Fisheries Development Board FMPIS dashboard. Fish values are market-, species-, size- and date-specific. Chicken and mutton shop-price links go to the local retailer-price source. These two sources are not republished as PRICEPATH national averages.
+
+The browser calls only the read-only public endpoints. Poultry parsing and AI credentials remain on the Vercel server side.

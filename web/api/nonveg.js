@@ -1,0 +1,34 @@
+import { getNonvegData } from "../lib/nonveg.js";
+
+export default async function handler(request, response) {
+  response.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=900");
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  if (request.method !== "GET") {
+    response.setHeader("Allow", "GET");
+    return response.status(405).json({ error: "Method not allowed" });
+  }
+  try {
+    const data = await getNonvegData();
+    return response.status(200).json(data);
+  } catch (_error) {
+    return response.status(502).json({
+      status: "unavailable",
+      message: "The poultry publisher did not return a usable dated rate report. Open the source page to check its latest rates.",
+      sourceUrl: "https://eggandchickenrates.in/",
+      fish: {
+        available: true,
+        source: "National Fisheries Development Board · Fish Market Price Information System",
+        url: "https://fmpisnfdb.in/prices/dashboard",
+        telanganaMarketList: "https://fmpisnfdb.in/markets/listing/25",
+        limitation: "Fish rates are market- and size-specific. Check the update date on the official portal.",
+      },
+      localShopPrices: {
+        city: "Hyderabad",
+        source: "Hood",
+        url: "https://thehoodapp.in/price",
+        chickenUrl: "https://thehoodapp.in/price/chicken",
+        muttonUrl: "https://thehoodapp.in/price/mutton",
+      },
+    });
+  }
+}

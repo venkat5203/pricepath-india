@@ -11,6 +11,13 @@ const state = {
   marketView: "retail",
   marketSearch: "",
   dailyHistory: [],
+  assistantItems: {},
+  nonvegData: null,
+  nonvegCity: "Hyderabad",
+  assistantItem: null,
+  assistantHistory: [],
+  assistantBusy: false,
+  aiEnabled: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -108,6 +115,7 @@ async function config() {
   const response = await fetch("/api/config", { cache: "no-store" });
   const settings = response.ok ? await response.json() : {};
   state.api = String(settings.apiBaseUrl || "").replace(/\/$/, "");
+  state.aiEnabled = Boolean(settings.aiEnabled);
   if (!state.api) throw new Error("Set PRICEPATH_API_BASE_URL in Vercel to connect the live data service.");
 }
 
@@ -755,16 +763,25 @@ function sparklineMarkup(item) {
   return '<svg class="rate-sparkline ' + tone + '" viewBox="0 0 112 34" role="img" aria-label="Recent reported price trend"><path class="spark-path" d="' + path + '"></path><circle class="spark-end" cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="2.8"></circle></svg>';
 }
 
-function renderDailyCard(item) {
+function slugify(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function renderDailyCard(item, index) {
   const unit = shortUnit(item.base_unit);
   const change = item.change_pct == null
     ? '<span class="rate-change unavailable">No comparison yet</span>'
     : '<span class="rate-change ' + moveClass(item.change_pct) + '">' + escapeHtml(formatPercent(item.change_pct)) + '</span>';
   const changeNote = item.change_pct == null ? "An earlier matching report is not available" : "Compared with " + dateLabel(item.previous_date);
   const previous = item.previous_price == null ? "Previous rate unavailable" : "Earlier rate " + money(item.previous_price) + " / " + unit;
-  return '<article class="daily-rate-card"><div class="rate-card-top"><div class="rate-name-wrap"><span class="rate-initial" aria-hidden="true">' + escapeHtml(String(item.commodity || "?").slice(0, 1).toUpperCase()) + '</span><div class="rate-name"><b>' + escapeHtml(item.commodity) + '</b><small>' + escapeHtml(item.geography || "India") + ' · ' + escapeHtml(priceTypeLabel(item.price_type)) + '</small></div></div>' + change + '</div>'
+  const askId = "food-" + String(index) + "-" + slugify(item.commodity) + "-" + slugify(item.price_type);
+  state.assistantItems[askId] = { ...item, sourceKind: "produce", id: askId };
+  return '<article class="daily-rate-card">'
+    + '<div class="rate-card-top"><div class="rate-name-wrap"><span class="rate-initial" aria-hidden="true">' + escapeHtml(String(item.commodity || "?").slice(0, 1).toUpperCase()) + '</span><div class="rate-name"><b>' + escapeHtml(item.commodity) + '</b><small>' + escapeHtml(item.geography || "India") + ' · ' + escapeHtml(priceTypeLabel(item.price_type)) + '</small></div></div>' + change + '</div>'
     + '<div class="rate-card-middle"><div class="rate-current"><strong>' + money(item.latest_price) + '</strong><span>/ ' + escapeHtml(unit) + '</span></div><div class="rate-chart-wrap">' + sparklineMarkup(item) + '<small>Recent reports</small></div></div>'
-    + '<div class="rate-card-foot"><span>Report ' + escapeHtml(dateLabel(item.latest_date)) + '</span><span>' + escapeHtml(changeNote) + '</span></div><div class="rate-card-previous">' + escapeHtml(previous) + '</div></article>';
+    + '<div class="rate-card-foot"><span>Report ' + escapeHtml(dateLabel(item.latest_date)) + '</span><span>' + escapeHtml(changeNote) + '</span></div><div class="rate-card-previous">' + escapeHtml(previous) + '</div>'
+    + '<div class="rate-card-actions"><button type="button" class="rate-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this price</button></div>'
+    + '</article>';
 }
 
 function renderDailyRates() {
@@ -806,3 +823,328 @@ $("priceSearch").addEventListener("input", (event) => {
   state.marketSearch = event.target.value || "";
   renderDailyRates();
 });
+
+
+// --- Consumer-facing protein prices, on-demand explanations and adaptive appearance ---
+function nonvegMoney(value, digits = 2) {
+  return "₹" + Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: digits });
+}
+
+function findCityOptions(data) {
+  const names = new Set();
+  [...(data.eggs || []), ...(data.broilers || [])].forEach((item) => {
+    if (item.city) names.add(item.city);
+  });
+  return [...names].sort((a, b) => a.localeCompare(b, "en-IN"));
+}
+
+function nonvegChange(item) {
+  const change = item.change || {};
+  if (change.direction === "up") return '<span class="nonveg-change up">' + escapeHtml(change.label || "Rate increased") + '</span>';
+  if (change.direction === "down") return '<span class="nonveg-change down">' + escapeHtml(change.label || "Rate decreased") + '</span>';
+  return '<span class="nonveg-change flat">' + escapeHtml(change.label || "No change reported") + '</span>';
+}
+
+function renderNonvegCard(item, index) {
+  const askId = "protein-" + item.id + "-" + index;
+  state.assistantItems[askId] = { ...item, id: item.id, sourceKind: "poultry" };
+  const isEgg = item.type === "egg";
+  const priceNote = isEgg
+    ? "Suggested NECC-zone reference · not a shop price"
+    : "Live-bird rate · not dressed chicken meat";
+  const unit = isEgg ? "per egg" : "per kg live weight";
+  const icon = isEgg ? "🥚" : item.type === "cullbird" ? "🐓" : "🐔";
+  const extra = isEgg && item.trayPrice != null
+    ? '<div class="nonveg-tray"><span>Tray of 30</span><b>' + nonvegMoney(item.trayPrice) + '</b></div>'
+    : "";
+  return '<article class="nonveg-rate-card">'
+    + '<div class="nonveg-card-top"><div class="nonveg-product"><span class="nonveg-product-icon" aria-hidden="true">' + icon + '</span>'
+    + '<div><b>' + escapeHtml(item.commodity) + '</b><small>' + escapeHtml(item.city) + ' · ' + (isEgg ? "Egg market reference" : "Poultry market reference") + '</small></div></div>'
+    + nonvegChange(item) + '</div>'
+    + '<div class="nonveg-price-row"><div><strong>' + nonvegMoney(item.price, 2) + '</strong><span>' + unit + '</span></div>'
+    + (extra ? extra : '<span class="nonveg-live-label">Published market rate</span>') + '</div>'
+    + '<p class="nonveg-meaning">' + priceNote + '</p>'
+    + '<div class="nonveg-card-footer"><span>Report date <b>' + escapeHtml(dateLabel(item.reportDate)) + '</b></span>'
+    + '<a href="' + escapeHtml(item.detailsUrl || item.sourceUrl) + '" target="_blank" rel="noreferrer">Source details ↗</a></div>'
+    + '<button type="button" class="rate-ask-button nonveg-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this price</button>'
+    + '</article>';
+}
+
+function renderNonvegRates() {
+  const data = state.nonvegData;
+  if (!data || !data.eggs || !data.broilers) return;
+  const city = state.nonvegCity || "Hyderabad";
+  const eggs = data.eggs.filter((item) => item.city === city);
+  const broilers = data.broilers.filter((item) => item.city === city);
+  const rows = [...eggs.slice(0, 1), ...broilers.slice(0, 1)];
+  const updated = data.provider?.updatedTime ? " · Publisher update " + data.provider.updatedTime : "";
+  $("nonvegUpdated").textContent = "Published report " + dateLabel(data.provider?.reportDate) + updated
+    + " · " + (data.eggs.length + data.broilers.length) + " market rates available";
+  $("nonvegCards").innerHTML = rows.length
+    ? rows.map(renderNonvegCard).join("")
+    : '<div class="daily-empty">No egg or broiler report is available for ' + escapeHtml(city) + '. Try another market.</div>';
+}
+
+async function loadNonvegRates() {
+  const container = $("nonvegCards");
+  try {
+    const response = await fetch("/api/nonveg", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok || !data || data.status !== "ok") {
+      throw new Error(data?.message || "The poultry source is temporarily unavailable.");
+    }
+    state.nonvegData = data;
+    const select = $("nonvegCity");
+    const cities = findCityOptions(data);
+    select.innerHTML = cities.map((city) => (
+      '<option value="' + escapeHtml(city) + '">' + escapeHtml(city) + '</option>'
+    )).join("");
+    state.nonvegCity = cities.includes("Hyderabad") ? "Hyderabad" : (cities[0] || "");
+    select.value = state.nonvegCity;
+    renderNonvegRates();
+  } catch (_error) {
+    $("nonvegUpdated").textContent = "The poultry publisher could not be reached. Check the source pages directly.";
+    container.innerHTML = '<div class="daily-empty">Dated egg and broiler rates are temporarily unavailable. <a href="https://eggandchickenrates.in/" target="_blank" rel="noreferrer">Open the publisher</a>.</div>';
+  }
+}
+
+function addAssistantMessage(role, content, sources = []) {
+  const area = $("priceAiMessages");
+  const node = document.createElement("div");
+  node.className = "ai-message " + (role === "assistant" ? "assistant" : "user");
+  const label = document.createElement("span");
+  label.className = "ai-message-label";
+  label.textContent = role === "assistant" ? "PRICEPATH AI" : "YOU";
+  const paragraph = document.createElement("p");
+  paragraph.textContent = content;
+  node.append(label, paragraph);
+  if (sources.length) {
+    const links = document.createElement("div");
+    links.className = "ai-source-links";
+    sources.forEach((source) => {
+      if (!source || !/^https:\/\//i.test(String(source.url || ""))) return;
+      const link = document.createElement("a");
+      link.href = source.url;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.textContent = String(source.label || "Source");
+      links.appendChild(link);
+    });
+    if (links.childElementCount) node.appendChild(links);
+  }
+  area.appendChild(node);
+  area.scrollTop = area.scrollHeight;
+  return node;
+}
+
+function openPriceAssistant(item) {
+  if (!item) return;
+  state.assistantItem = item;
+  state.assistantHistory = [];
+  state.assistantBusy = false;
+  const dialog = $("priceAiDialog");
+  const isPoultry = item.sourceKind === "poultry";
+  const price = isPoultry ? item.price : item.latest_price;
+  const unit = isPoultry ? item.displayUnit : shortUnit(item.base_unit);
+  const reportDate = isPoultry ? item.reportDate : item.latest_date;
+  const meaning = isPoultry ? item.rateMeaning : "Published national average; not a quote from every local shop.";
+  $("priceAiTitle").textContent = "Understand " + String(item.commodity || "this price");
+  $("priceAiContext").innerHTML = '<div class="ai-context-name"><b>' + escapeHtml(item.commodity) + '</b><span>' + escapeHtml(item.geography || item.city || "India") + '</span></div>'
+    + '<div class="ai-context-price"><strong>' + nonvegMoney(price) + '</strong><span>per ' + escapeHtml(unit) + '</span></div>'
+    + '<div class="ai-context-meta"><span>Report ' + escapeHtml(dateLabel(reportDate)) + '</span><span>' + escapeHtml(meaning) + '</span></div>';
+  $("priceAiMessages").replaceChildren();
+  addAssistantMessage("assistant", "I'll use the dated report for this item, compare matching market evidence where it exists, and separate confirmed facts from possible explanations. Ask me what changed or what you can do next.");
+  $("priceAiStatus").textContent = state.aiEnabled
+    ? "AI connected · evidence-first answers"
+    : "Evidence-first answers · AI connection may be unavailable";
+  $("priceAiInput").value = "";
+  if (!dialog.open) dialog.showModal();
+  window.setTimeout(() => $("priceAiInput").focus(), 80);
+}
+
+async function sendPriceQuestion(question) {
+  const textValue = String(question || "").trim();
+  if (!textValue || !state.assistantItem || state.assistantBusy) return;
+  state.assistantBusy = true;
+  $("priceAiSend").disabled = true;
+  $("priceAiInput").disabled = true;
+  addAssistantMessage("user", textValue);
+  state.assistantHistory.push({ role: "user", content: textValue });
+  const pending = addAssistantMessage("assistant", "Checking the dated price evidence…");
+  pending.classList.add("is-pending");
+  $("priceAiStatus").textContent = "Checking source evidence";
+  try {
+    const response = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item: state.assistantItem,
+        question: textValue,
+        history: state.assistantHistory.slice(0, -1).slice(-6),
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result?.error || "The explanation could not be loaded.");
+    pending.remove();
+    const answer = result.answer || result.explanation || "The available reports do not provide enough evidence to answer that yet.";
+    addAssistantMessage("assistant", answer, result.sources || []);
+    state.assistantHistory.push({ role: "assistant", content: answer });
+    $("priceAiStatus").textContent = result.aiAvailable
+      ? "AI explanation · " + String(result.model || "connected model")
+      : "Evidence-based fallback · " + String(result.mode || "AI unavailable").replaceAll("_", " ");
+  } catch (error) {
+    pending.remove();
+    addAssistantMessage("assistant", "I couldn't retrieve an explanation just now. Please try again shortly. " + error.message);
+    $("priceAiStatus").textContent = "Explanation service unavailable";
+  } finally {
+    state.assistantBusy = false;
+    $("priceAiSend").disabled = false;
+    $("priceAiInput").disabled = false;
+    $("priceAiInput").focus();
+  }
+}
+
+function initPriceAssistant() {
+  document.addEventListener("click", (event) => {
+    const trigger = event.target.closest("[data-ask-id]");
+    if (trigger) {
+      openPriceAssistant(state.assistantItems[trigger.dataset.askId]);
+    }
+  });
+  $("priceAiClose").addEventListener("click", () => $("priceAiDialog").close());
+  $("priceAiDialog").addEventListener("click", (event) => {
+    if (event.target === $("priceAiDialog")) $("priceAiDialog").close();
+  });
+  $("priceAiForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const value = $("priceAiInput").value;
+    $("priceAiInput").value = "";
+    sendPriceQuestion(value);
+  });
+  document.querySelectorAll("[data-ai-prompt]").forEach((button) => {
+    button.addEventListener("click", () => sendPriceQuestion(button.dataset.aiPrompt));
+  });
+}
+
+function weatherLabel(code) {
+  const weather = Number(code);
+  if (weather === 0) return "clear";
+  if (weather <= 3) return "cloudy";
+  if ([45, 48].includes(weather)) return "foggy";
+  if ([51, 53, 55, 56, 57].includes(weather)) return "drizzle";
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(weather)) return "rain";
+  if ([71, 73, 75, 77, 85, 86].includes(weather)) return "snow";
+  if ([95, 96, 99].includes(weather)) return "thunderstorms";
+  return "current weather";
+}
+
+function setTheme(theme, label) {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#111b1a" : "#f4f0e7");
+  $("themeState").textContent = label;
+}
+
+function localTimeTheme() {
+  const hour = new Date().getHours();
+  return hour >= 18 || hour < 6 ? "dark" : "light";
+}
+
+let themeRefreshTimer = null;
+let cachedWeather = null;
+
+async function resolveAutomaticTheme() {
+  if ($("themeMode").value !== "auto") return;
+  const fallback = localTimeTheme();
+  setTheme(fallback, "Auto · checking local weather");
+  let geo = null;
+  try {
+    if (navigator.geolocation) {
+      geo = await new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          (position) => resolve({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          }),
+          () => resolve(null),
+          { enableHighAccuracy: false, timeout: 7000, maximumAge: 30 * 60 * 1000 },
+        );
+      });
+    }
+  } catch (_error) {
+    geo = null;
+  }
+
+  if (geo) {
+    try {
+      const params = new URLSearchParams({
+        latitude: String(geo.latitude),
+        longitude: String(geo.longitude),
+        current: "temperature_2m,weather_code,cloud_cover,is_day",
+        timezone: "auto",
+        forecast_days: "1",
+      });
+      const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params.toString(), {
+        cache: "no-store",
+        signal: AbortSignal.timeout(7000),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        const current = data.current || {};
+        cachedWeather = {
+          temperature: current.temperature_2m,
+          code: current.weather_code,
+          cloud: current.cloud_cover,
+          isDay: current.is_day,
+        };
+      }
+    } catch (_error) {
+      cachedWeather = null;
+    }
+  }
+
+  const weather = cachedWeather;
+  const weatherDark = weather && (
+    [45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99].includes(Number(weather.code))
+    || Number(weather.cloud) >= 85
+  );
+  const theme = fallback === "dark" || weatherDark ? "dark" : "light";
+  const weatherText = weather
+    ? Math.round(Number(weather.temperature)) + "°C · " + weatherLabel(weather.code)
+    : (fallback === "dark" ? "night-time" : "daytime");
+  if ($("themeMode").value === "auto") setTheme(theme, "Auto · " + weatherText);
+}
+
+function applyThemePreference() {
+  const mode = $("themeMode").value;
+  if (themeRefreshTimer) window.clearInterval(themeRefreshTimer);
+  if (mode === "light" || mode === "dark") {
+    setTheme(mode, "Manual · " + (mode === "light" ? "Light" : "Dark"));
+    return;
+  }
+  resolveAutomaticTheme();
+  themeRefreshTimer = window.setInterval(() => {
+    if (!document.hidden && $("themeMode").value === "auto") resolveAutomaticTheme();
+  }, 90 * 60 * 1000);
+}
+
+function initTheme() {
+  const select = $("themeMode");
+  let stored = "auto";
+  try { stored = localStorage.getItem("pricepath_theme_mode") || "auto"; } catch (_error) {}
+  if (!["auto", "light", "dark"].includes(stored)) stored = "auto";
+  select.value = stored;
+  select.addEventListener("change", () => {
+    try { localStorage.setItem("pricepath_theme_mode", select.value); } catch (_error) {}
+    applyThemePreference();
+  });
+  applyThemePreference();
+}
+
+$("nonvegCity").addEventListener("change", (event) => {
+  state.nonvegCity = event.target.value;
+  renderNonvegRates();
+});
+
+initTheme();
+initPriceAssistant();
+loadNonvegRates();

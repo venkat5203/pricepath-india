@@ -261,9 +261,12 @@ def analytics_explain(
             "evidence": None,
         }
 
-    # Prefer the consumer-facing price. Fall back only when that market level is absent.
+    # Prefer the market level selected by the visitor; fall back only when it is absent.
+    preferred_order = [price_type] + [
+        kind for kind in ("retail", "wholesale", "mandi_modal") if kind != price_type
+    ]
     wanted = next(
-        (kind for kind in ("retail", "wholesale", "mandi_modal")
+        (kind for kind in preferred_order
          if any(row["price_type"] == kind for row in candidates)),
         candidates[0]["price_type"],
     )

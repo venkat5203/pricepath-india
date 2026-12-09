@@ -106,3 +106,61 @@ def test_question_explainer_builds_latest_observation_comparison(monkeypatch):
     assert recent["percentage_change"] == 10.0
     assert captured["question"] == "Why did onion prices change?"
     assert result["ai_available"] is False
+
+
+def test_question_explainer_honours_selected_wholesale_market_level(monkeypatch):
+    monkeypatch.setattr(api, "_ask_requests", {})
+    monkeypatch.setattr(api, "_ask_rate_lock", Lock())
+    retail = _summary("India")
+    wholesale = {
+        **_summary("India"),
+        "price_type": "wholesale",
+        "earliest_price": 40.0,
+        "latest_price": 45.0,
+        "absolute_change": 5.0,
+        "percentage_change": 12.5,
+    }
+    monkeypatch.setattr(
+        api,
+        "series_summaries",
+        lambda source_mode: [retail, wholesale],
+    )
+    monkeypatch.setattr(api, "fetch_all", lambda query, params=(): [])
+    frame = pd.DataFrame([
+        {"source": "DOCA_PRICE_MONITORING", "price_type": "retail", "base_unit": "kg",
+         "observed_date": pd.Timestamp("2026-12-07"), "price_value": 51.0},
+        {"source": "DOCA_PRICE_MONITORING", "price_type": "retail", "base_unit": "kg",
+         "observed_date": pd.Timestamp("2026-12-08"), "price_value": 54.0},
+        {"source": "DOCA_PRICE_MONITORING", "price_type": "wholesale", "base_unit": "kg",
+         "observed_date": pd.Timestamp("2026-12-07"), "price_value": 40.0},
+        {"source": "DOCA_PRICE_MONITORING", "price_type": "wholesale", "base_unit": "kg",
+         "observed_date": pd.Timestamp("2026-12-08"), "price_value": 45.0},
+    ])
+
+    def load_matching_prices(source_mode, commodity=None, geography=None, price_type=None):
+        result = frame.copy()
+        if price_type:
+            result = result[result["price_type"] == price_type]
+        return result
+
+    monkeypatch.setattr(api, "load_prices", load_matching_prices)
+    monkeypatch.setattr(api, "settings", SimpleNamespace(openai_api_key="", ollama_enabled=False))
+    monkeypatch.setattr(
+        api,
+        "explain_with_ai",
+        lambda evidence, question: {"mode": "deterministic_fallback", "explanation": "Evidence summary."},
+    )
+
+    result = api.analytics_explain(
+        _request(),
+        commodity="Onion",
+        geography="India",
+        price_type="wholesale",
+        question="Why did the wholesale onion price change?",
+    )
+
+    assert result["evidence"]["market_level"] == "wholesale"
+    comparison = result["evidence"]["recent_comparison"]
+    assert comparison["previous_price"] == 40.0
+    assert comparison["latest_price"] == 45.0
+    assert comparison["percentage_change"] == 12.5

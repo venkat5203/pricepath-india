@@ -17,8 +17,19 @@
         <span><b>PRICEPATH</b><small>INDIA</small></span>
       </a>
       <div class="header-right">
-        <span class="simple-tagline">Daily food prices · India</span>
-        <span id="briefUpdated" class="header-updated">Latest official price reports</span>
+        <div class="header-meta">
+          <span class="simple-tagline">Daily food prices &#183; India</span>
+          <span id="briefUpdated" class="header-updated">Latest official price reports</span>
+        </div>
+        <label class="theme-picker" for="themeMode">
+          <span class="theme-glyph" aria-hidden="true">&#9680;</span>
+          <select id="themeMode" aria-label="Choose appearance">
+            <option value="auto">Auto &#183; time & weather</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <span id="themeState" class="theme-state">Automatic appearance</span>
       </div>
     </header>
 
@@ -63,6 +74,50 @@
       <p class="daily-footnote">These are official national reported averages, not prices from every local shop. Each item shows its own report date. Prices update when publishers release new reports; this is not a live, minute-by-minute feed.</p>
     </section>
 
+    <section id="nonvegSection" class="nonveg-section" aria-labelledby="nonveg-title">
+      <div class="nonveg-heading">
+        <div>
+          <span class="eyebrow">EGGS &#183; POULTRY &#183; FISH &#183; MEAT</span>
+          <h2 id="nonveg-title">Everyday protein prices</h2>
+          <p>Daily egg and poultry market references, plus direct links to fish-market and local shop prices.</p>
+        </div>
+        <label class="nonveg-city-picker" for="nonvegCity">
+          <span>Market</span>
+          <select id="nonvegCity" aria-label="Choose poultry market">
+            <option value="Hyderabad">Hyderabad</option>
+          </select>
+        </label>
+      </div>
+      <div class="nonveg-status-row">
+        <span id="nonvegUpdated" class="nonveg-updated">Checking the latest poultry rate report&hellip;</span>
+        <a href="https://eggandchickenrates.in/how-we-collect-rates/" target="_blank" rel="noreferrer">How these rates are collected</a>
+      </div>
+      <div id="nonvegCards" class="nonveg-rate-grid" aria-live="polite">
+        <div class="daily-loading">Loading dated egg and broiler market rates&hellip;</div>
+      </div>
+      <div class="nonveg-source-grid">
+        <article class="nonveg-source-card fish-source-card">
+          <span class="source-kicker">OFFICIAL FISH MARKETS &#183; NFDB</span>
+          <div class="source-card-icon" aria-hidden="true">&#128031;</div>
+          <h3>Fish prices by market and species</h3>
+          <p>Choose a fish market, species, size and report date in the National Fisheries Development Board portal. Fish quotes are market-specific, so PRICEPATH does not turn them into a city-wide shop average.</p>
+          <div class="source-card-meta">Telangana market directory &#183; 8 retail and 5 wholesale markets listed</div>
+          <a href="https://fmpisnfdb.in/prices/dashboard" target="_blank" rel="noreferrer">Open official fish price dashboard <span aria-hidden="true">&#8599;</span></a><div class="source-card-links"><a href="https://fmpisnfdb.in/markets/listing/25" target="_blank" rel="noreferrer">Telangana market directory <span aria-hidden="true">&#8599;</span></a></div>
+        </article>
+        <article class="nonveg-source-card shop-source-card">
+          <span class="source-kicker">LOCAL SHOP PRICES &#183; HYDERABAD</span>
+          <div class="source-card-icon" aria-hidden="true">&#128722;</div>
+          <h3>Chicken and mutton at local shops</h3>
+          <p>See the selling prices listed by nearby shops for dressed chicken and mutton. These are shop prices, not live-bird or wholesale rates.</p>
+          <div class="source-card-links">
+            <a href="https://thehoodapp.in/price/chicken" target="_blank" rel="noreferrer">Chicken shop prices <span aria-hidden="true">&#8599;</span></a>
+            <a href="https://thehoodapp.in/price/mutton" target="_blank" rel="noreferrer">Mutton shop prices <span aria-hidden="true">&#8599;</span></a>
+          </div>
+          <div class="source-card-meta">Source: Hood &#183; retailer-listed prices, updated by participating shops</div>
+        </article>
+      </div>
+      <p class="nonveg-footnote">Egg figures are suggested NECC-zone wholesale references. Broiler rates are for live birds, not dressed meat. Fish quotes depend on market, species and size. Always check the report date and compare like-for-like shop prices before buying.</p>
+    </section>
     <details class="how-it-works">
       <summary>How PRICEPATH explains a price change</summary>
       <div class="how-copy">
@@ -175,5 +230,40 @@
   </main>
 </div>
 <script src="/app.js" defer></script>
+<dialog id="priceAiDialog" class="price-ai-dialog" aria-labelledby="priceAiTitle">
+  <div class="ai-dialog-inner">
+    <header class="ai-dialog-header">
+      <div class="ai-brand">
+        <span class="ai-brand-mark" aria-hidden="true">&#10022;</span>
+        <div>
+          <span class="ai-eyebrow">PRICEPATH AI &#183; ON DEMAND</span>
+          <h2 id="priceAiTitle">Understand this price</h2>
+          <p>Ask about the movement, what the data does and does not show, or what you can do next.</p>
+        </div>
+      </div>
+      <button id="priceAiClose" class="ai-close" type="button" aria-label="Close price assistant">&times;</button>
+    </header>
+    <div id="priceAiContext" class="ai-price-context"></div>
+    <div class="ai-quick-prompts" aria-label="Suggested questions">
+      <button type="button" data-ai-prompt="Why did this price change?">Why did it change?</button>
+      <button type="button" data-ai-prompt="What can I do to manage my grocery budget?">How can I save?</button>
+      <button type="button" data-ai-prompt="What information should we watch next to understand this price?">What should I watch?</button>
+    </div>
+    <div id="priceAiMessages" class="ai-messages" role="log" aria-live="polite">
+      <div class="ai-message assistant">
+        <span class="ai-message-label">PRICEPATH AI</span>
+        <p>I'll look at this item's dated report and any matching market evidence. I won't guess at a cause the data cannot confirm.</p>
+      </div>
+    </div>
+    <form id="priceAiForm" class="ai-chat-form">
+      <textarea id="priceAiInput" rows="2" maxlength="420" placeholder="Ask a question about this price&hellip;" required required></textarea>
+      <button id="priceAiSend" type="submit"><span>Ask</span><span aria-hidden="true">&uarr;</span></button>
+    </form>
+    <div class="ai-dialog-footer">
+      <span id="priceAiStatus">Evidence-first answers &#183; Ask only when you need them</span>
+      <span>AI can be uncertain. Check the linked source and report date.</span>
+    </div>
+  </div>
+</dialog>
 </body>
 </html>
