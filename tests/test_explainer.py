@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import requests
+
 import pricepath.services.explainer as explainer
 
 
@@ -154,3 +156,39 @@ def test_question_reaches_deterministic_fallback_without_openai_key(monkeypatch)
     assert result["mode"] == "deterministic_fallback"
     assert "compare the same quality, cut and unit" in result["explanation"]
     assert "familiar alternative" in result["explanation"]
+
+
+def test_openai_provider_429_logs_account_error_code(monkeypatch, caplog):
+    monkeypatch.setattr(
+        explainer,
+        "settings",
+        SimpleNamespace(
+            openai_api_key="test-secret",
+            openai_model="gpt-5.4-mini",
+            openai_base_url="https://api.openai.com/v1",
+            openai_timeout_seconds=25,
+            ollama_enabled=False,
+        ),
+    )
+
+    class FakeResponse:
+        status_code = 429
+
+        def json(self):
+            return {
+                "error": {
+                    "type": "insufficient_quota",
+                    "code": "insufficient_quota",
+                    "message": "You exceeded your current quota.",
+                }
+            }
+
+        def raise_for_status(self):
+            raise requests.HTTPError("429 Client Error")
+
+    monkeypatch.setattr(explainer.requests, "post", lambda *args, **kwargs: FakeResponse())
+    result = explainer.explain_with_ai({"commodity": "Onion"}, "Why did it change?")
+
+    assert result["mode"] == "deterministic_fallback"
+    assert "error_code=insufficient_quota" in caplog.text
+    assert "test-secret" not in caplog.text

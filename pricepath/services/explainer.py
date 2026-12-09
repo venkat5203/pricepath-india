@@ -156,6 +156,22 @@ def _ask_openai(metrics: dict[str, Any], question: str) -> str:
         },
         timeout=settings.openai_timeout_seconds,
     )
+    status_code = int(getattr(response, "status_code", 200))
+    if status_code >= 400:
+        try:
+            error_payload = response.json()
+        except (ValueError, TypeError):
+            error_payload = {}
+        provider_error = error_payload.get("error", {}) if isinstance(error_payload, dict) else {}
+        if not isinstance(provider_error, dict):
+            provider_error = {}
+        logger.warning(
+            "OpenAI request rejected: status=%s error_type=%s error_code=%s message=%s",
+            status_code,
+            str(provider_error.get("type", "unknown"))[:80],
+            str(provider_error.get("code", "unknown"))[:100],
+            str(provider_error.get("message", "No provider detail returned."))[:500],
+        )
     response.raise_for_status()
     result = _response_text(response.json())
     if not result:
