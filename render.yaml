@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: pricepath-india-api
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: API_WRITE_TOKEN
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SEED_DEMO_DATA
+        value: "false"
+      - key: AUTO_SYNC_ON_START
+        value: "true"
+      - key: SYNC_INTERVAL_SECONDS
+        value: "21600"
+      - key: CEDA_ENABLED
+        value: "true"
+      - key: CEDA_ARRIVALS_ENABLED
+        value: "true"
+      - key: CEDA_STATE
+        value: Telangana

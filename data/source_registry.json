@@ -1,0 +1,30 @@
+{
+  "sources": [
+    {
+      "source_id": "DOCA_PRICE_MONITORING",
+      "publisher": "Department of Consumer Affairs, Government of India",
+      "retail_url": "https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx",
+      "wholesale_url": "https://fcainfoweb.nic.in/Reports/DB/DBprices_W.aspx",
+      "frequency": "daily publication",
+      "coverage": "All-India average essential commodity prices with selected historical comparison anchors",
+      "notes": "Summary snapshots, not a complete daily historical panel for each centre."
+    },
+    {
+      "source_id": "CEDA_AGMARKNET",
+      "publisher": "CEDA Ashoka / AGMARKNET public data API",
+      "api_url": "https://agmarknet.ceda.ashoka.edu.in/api",
+      "documentation": "https://api.ceda.ashoka.edu.in/documentation/",
+      "frequency": "daily market observations, subject to upstream availability",
+      "coverage": "State, district and mandi-level daily modal prices; optional arrivals endpoint for source-reported quantities",
+      "notes": "The adapter recognizes t/p_modal/p_min/p_max and q aliases. Arrival quantities are stored separately. If units are not explicitly returned they remain unverified and are not converted. Do not treat mandi prices as retail prices."
+    },
+    {
+      "source_id": "MOSPI_CPI_API",
+      "publisher": "Ministry of Statistics and Programme Implementation",
+      "documentation": "https://www.api.mospi.gov.in/API/CPI%20API%20User%20Manual.pdf",
+      "frequency": "monthly",
+      "coverage": "Group/subgroup CPI from January 2013 and item CPI from January 2014; API signup and token required",
+      "notes": "Planned connector; not called by this first release."
+    }
+  ]
+}

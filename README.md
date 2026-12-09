@@ -1,0 +1,288 @@
+# PRICEPATH India
+
+**Price Transmission, Persistence & Consumer Affordability Intelligence**
+
+PRICEPATH investigates the path from upstream market prices to retail prices and the resulting household cost impact. It is designed as a practical data analytics / data engineering / applied AI portfolio project, not as a stock-chart clone.
+
+## What the first release does
+
+- Ingests public Department of Consumer Affairs (DoCA) retail and wholesale price summary pages.
+- Can ingest Telangana mandi-level observations from CEDA Ashoka's public AGMARKNET data API, including public response-field aliases such as `t` and `p_modal`.
+- Ingests market arrival quantities into a separate table, preserving the upstream-reported unit and refusing to guess a unit when the API does not expose one.
+- Provides source coverage, freshness and exact-matchability audits so the user can see which datasets are suitable for which analyses.
+- Normalizes published prices to a comparable unit (for example, ₹/100 kg to ₹/kg) while retaining the published unit and source metadata.
+- Stores immutable source identifiers and retrieval times in SQLite.
+- Validates mandatory fields, positive prices and observation dates; rejected records are written to a quality-issue table.
+- Calculates observed price trends and same-date retail/wholesale gaps only when product, geography, date, source and normalized units match.
+- Provides an exploratory asymmetric pass-through regression when at least 30 matched observations exist.
+- Calculates user-defined household-basket cost differences.
+- Generates rule-based alerts and investigation recommendations.
+- Offers optional local Ollama explanations; deterministic evidence-constrained explanations are used when Ollama is disabled or unavailable.
+- Includes an explicitly labelled synthetic data generator and event simulator for testing the event-driven path without pretending that generated records are real market observations.
+- Serves a FastAPI API and a Streamlit dashboard that auto-refreshes every 15 seconds.
+
+## Important analytical guardrails
+
+1. **A retail–wholesale gap is not retailer profit.** It can include transport, storage, wastage, tax, quality, handling, timing and other differences.
+2. **A price correlation is not causation.** The initial asymmetric model is an exploratory short-run regression, not a complete NARDL/causal model.
+3. **Data coverage differs by source.** DoCA summary pages are all-India averages with selected historical comparison dates. CEDA/AGMARKNET supplies mandi prices, not matched retail prices at the same shop. Records are never joined just because the commodity name looks similar.
+4. **The official sources are not tick-by-tick streams.** DoCA price monitoring is published daily; the application polls automatically but reflects the source's actual publication cadence. CEDA freshness is displayed from returned observations.
+5. **Simulated means simulated.** Synthetic prices are labelled `SIMULATED` in the database, API and dashboard. They are useful to test system behaviour, not to make claims about Indian markets.
+6. **Recommendations are not automatically executed.** The app creates proposed investigations and allows their status, observed post-action metric and outcome notes to be recorded. It does not change market prices, place purchase orders or execute financial transactions.
+
+## Data sources
+
+| Source | What PRICEPATH reads | Frequency / scope | Official documentation |
+|---|---|---|---|
+| Department of Consumer Affairs | All-India retail essential-commodity price summary | Daily publication; includes current and selected comparison dates | [Retail report](https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx) · [Wholesale report](https://fcainfoweb.nic.in/Reports/DB/DBprices_W.aspx) · [Price Monitoring Division](https://consumeraffairs.gov.in/pages/price-monitoring-division) |
+| CEDA Ashoka AGMARKNET API | State / district / mandi commodity modal prices and arrival quantities | Daily observations; requested on demand | [CEDA API documentation](https://api.ceda.ashoka.edu.in/documentation/) · [CEDA Agmarknet API](https://agmarknet.ceda.ashoka.edu.in/api/) |
+| MoSPI CPI API | Reserved for a later CPI context connector | Monthly; requires one-time user signup and short-lived access token | [CPI API manual](https://www.api.mospi.gov.in/API/CPI%20API%20User%20Manual.pdf) |
+
+### Why two different market feeds?
+
+DoCA is useful for national retail and wholesale price monitoring. AGMARKNET/CEDA is useful for market-level mandi prices and can help investigate upstream agricultural movements. They have different granularity, measurement units and reporting processes. PRICEPATH retains those distinctions and only calculates matched comparisons where the records are genuinely comparable.
+
+## Product positioning
+
+See [Competitive Positioning](docs/COMPETITIVE_POSITIONING.md) for how PRICEPATH differs from financial charting, economic indicator and retail price-monitoring platforms, and what would make later releases more defensible.
+
+## Architecture
+
+```text
+DoCA retail + wholesale pages           CEDA / AGMARKNET API
+             |                                     |
+             +---------------+---------------------+
+                             |
+                    Source adapters
+                             |
+                 Parse + unit normalization
+                             |
+                Validation + data-quality log
+                             |
+                   SQLite observation store
+                             |
+              +--------------+---------------+
+              |              |               |
+        Trend analysis   Asymmetry model   Basket impact
+              |              |               |
+              +--------------+---------------+
+                             |
+                 Rule-based risk / alert engine
+                             |
+             Proposed investigation + audit trail
+                             |
+             FastAPI JSON service + Streamlit UI
+                             |
+                Optional local Ollama explanation
+
+      Separate synthetic event simulator (all rows labelled SIMULATED)
+```
+
+## Repository layout
+
+```text
+pricepath-india/
+├── pricepath/
+│   ├── api.py
+│   ├── cli.py
+│   ├── config.py
+│   ├── db.py
+│   ├── pipeline.py
+│   ├── simulator.py
+│   ├── sources/
+│   │   ├── ceda.py
+│   │   ├── doca.py
+│   │   └── units.py
+│   └── services/
+│       ├── analytics.py
+│       └── explainer.py
+├── dashboard/app.py
+├── docs/
+│   ├── RESEARCH_METHODOLOGY.md
+│   └── DEVELOPMENT_ROADMAP.md
+├── tests/
+├── data/
+├── .env.example
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── start.ps1
+└── README.md
+```
+
+## Run on Windows 11 (PowerShell)
+
+From the `pricepath-india` project folder:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\start.ps1
+```
+
+The script creates `.venv`, installs requirements, copies `.env.example` to `.env` when needed, starts the API and synthetic event simulator in background windows, and starts the dashboard in the current terminal.
+
+Open:
+
+- Dashboard: http://localhost:8501
+- API health: http://localhost:8000/health
+- Interactive API documentation: http://localhost:8000/docs
+
+To stop, close the API and simulator PowerShell windows and stop Streamlit with `Ctrl+C`.
+
+### Manual startup
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+Copy-Item .env.example .env
+python -m pricepath.cli init
+python -m pricepath.cli seed-demo --days 730
+```
+
+Terminal 1:
+
+```powershell
+python -m uvicorn pricepath.api:app --host 127.0.0.1 --port 8000
+```
+
+Terminal 2:
+
+```powershell
+python -m pricepath.cli simulate --interval 10
+```
+
+Terminal 3:
+
+```powershell
+python -m streamlit run dashboard/app.py --server.port 8501
+```
+
+## Run with Docker
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Open http://localhost:8501 and http://localhost:8000/docs. SQLite is persisted in `./data/`.
+
+## Verification runbook
+
+### 1. Verify API and database
+
+```powershell
+Invoke-RestMethod http://localhost:8000/health
+```
+
+Expected: `status = ok` and a positive observation count after demo seeding.
+
+### 2. Verify data provenance
+
+```powershell
+Invoke-RestMethod http://localhost:8000/filters | ConvertTo-Json -Depth 5
+Invoke-RestMethod "http://localhost:8000/prices?source=simulated&commodity=Onion&limit=10" | ConvertTo-Json -Depth 5
+```
+
+Synthetic records must show `source = SIMULATOR`, `is_simulated = true` and a synthetic quality label.
+
+### 3. Trigger a controlled synthetic event
+
+```powershell
+$body = @{ commodity = "Onion"; shock_pct = 0.25 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/demo/event -ContentType "application/json" -Body $body
+```
+
+This inserts a simulated event and runs the simulated-data alert/action rules. It does not alter official data.
+
+### 4. Fetch official public sources
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/sync
+```
+
+Then inspect source runs:
+
+```powershell
+Invoke-RestMethod http://localhost:8000/sources/runs | ConvertTo-Json -Depth 6
+```
+
+The DoCA retail, DoCA wholesale and CEDA adapters fail independently. A failed upstream source is recorded with its error and a data-quality issue; the rest of the application remains available. The public CEDA service can be intermittently unavailable or change its response schema, so verify the latest source-run status rather than assuming a successful import.
+
+### 5. Inspect alerts and recommendations
+
+```powershell
+Invoke-RestMethod http://localhost:8000/alerts | ConvertTo-Json -Depth 6
+Invoke-RestMethod http://localhost:8000/actions | ConvertTo-Json -Depth 6
+```
+
+The default alert rule checks for an observed price increase of at least 10% against the latest available observation at or before approximately 30 days earlier. It may not fire when a source has insufficient history. Synthetic event alerts are stored separately and explicitly flagged as simulated; they never mix into observed-data analysis.
+
+### 6. Inspect data-quality issues
+
+```powershell
+Invoke-RestMethod http://localhost:8000/quality/issues | ConvertTo-Json -Depth 6
+```
+
+### 7. Run automated tests
+
+```powershell
+pytest -q
+```
+
+## API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Service and row count |
+| GET | `/filters` | Available commodities, geographies and types |
+| GET | `/prices` | Normalized observations |
+| GET | `/analytics/series` | Series summaries |
+| GET | `/analytics/coverage` | Source coverage, observation freshness and arrival coverage |
+| GET | `/analytics/matchability` | Exact retail/wholesale match audit and sample sufficiency |
+| GET | `/market-arrivals` | Market-arrival quantities stored separately from prices |
+| GET | `/analytics/spreads` | Matched retail/wholesale differences |
+| GET | `/analytics/asymmetry` | Exploratory pass-through regression |
+| GET | `/analytics/explain` | Evidence-constrained deterministic or local Ollama explanation |
+| POST | `/analytics/basket` | User-defined basket expenditure comparison |
+| POST | `/sync` | Fetch official public sources |
+| POST | `/demo/event` | Insert one synthetic shock event |
+| GET | `/alerts` | Alert log |
+| GET | `/actions` | Proposed action and outcome log |
+| PATCH | `/actions/{id}` | Update action status and outcome notes |
+| GET | `/sources/runs` | Ingestion observability |
+| GET | `/metrics` | Record counts, failed runs, quality issues and mean ingestion duration |
+| GET | `/quality/issues` | Data-quality exceptions |
+
+### Optional local AI explanations (no paid API)
+
+Install [Ollama](https://ollama.com/), pull a small local model (for example `ollama pull llama3.2:3b`), then set `OLLAMA_ENABLED=true` in `.env`. PRICEPATH will call the local Ollama server. If the model is unavailable or times out, it falls back to a deterministic explanation that does not invent causes.
+
+See [the research methodology](docs/RESEARCH_METHODOLOGY.md) for hypotheses, metrics, matching rules and statistical guardrails, [the development roadmap](docs/DEVELOPMENT_ROADMAP.md) for staged releases, and [the v0.2 update guide](docs/V0.2_UPDATE_GUIDE.md) for upgrade and source-verification commands.
+
+## Next engineering milestones
+
+1. Expand source coverage and add the DoCA daily report archive where accessible.
+2. Build an explicit product/variety/grade concordance between AGMARKNET and retail commodities.
+3. Add arrival quantities, weather and transport/fuel context as separate explanatory variables.
+4. Add robust econometrics: unit-root/cointegration diagnostics, NARDL or asymmetric ECM, lag selection, seasonality and confidence intervals.
+5. Add reproducible research notebooks and a Power BI report.
+6. Add a consumer price basket editor and a business procurement-cost workbench.
+7. Add model monitoring, alert calibration and a documented backtest.
+
+## License and attribution
+
+This project code is intended as a portfolio/research scaffold. Check each source's current terms, attribution and reuse conditions before redistributing raw source data. The application stores source references and retrieval metadata; it does not bundle official raw datasets.
+
+
+## Release 0.2 updates
+
+- CEDA parser now supports current public response field names such as `t`, `p_modal`, `p_min`, `p_max` and `q`.
+- Commodity resolution prefers exact names and only allows a partial match when unambiguous.
+- Arrival quantities are persisted in `market_arrivals`, never mixed into `price_observations`.
+- `GET /analytics/coverage`, `GET /analytics/matchability` and `GET /market-arrivals` expose data readiness.
+- DoCA report parsing rejects missing report dates or historical date anchors instead of substituting approximate dates.
+- The Streamlit dashboard displays source-level date coverage, market arrivals and pair-matchability.
+
+The current execution environment has no outbound DNS/network access, so the external endpoints could not be called end-to-end here. The adapter behavior is covered using response fixtures based on the published CEDA field contract. On the Windows machine, run `POST /sync` and inspect `/sources/runs`, `/analytics/coverage` and `/analytics/matchability` to verify the actual current source response and freshness.
