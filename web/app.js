@@ -652,7 +652,7 @@ async function buildClientBriefingFallback() {
       + " changed very little. Matching wholesale movements can be useful clues, but these reports do not prove the exact cause.",
     ai_mode: "deterministic_fallback",
     ai_available: false,
-    ai_fallback_reason: "The weekly analysis is using the existing price-data endpoint while the new briefing service deploys.",
+    ai_fallback_reason: "The AI model is not configured; this report uses deterministic, evidence-checked commentary.",
     retail_prices: retail,
     wholesale_prices: wholesaleRows,
     top_increases: up,
