@@ -20,7 +20,9 @@ RATEORA investigates the path from upstream market prices to retail prices and t
 - Generates rule-based alerts and investigation recommendations.
 - Opens with a shopper-first question box: people ask why a food price changed in ordinary language; charts, detailed rows and source operations are kept in an optional research view.
 - Builds a compact evidence packet from the selected price series, closely matched wholesale signals and exact-area mandi arrivals. The answer must say when the records are stale or insufficient.
-- Offers hosted OpenAI Responses API explanations when `OPENAI_API_KEY` is configured, optional local Ollama for development, and a deterministic evidence summary as a clearly labelled fallback. The AI is not allowed to invent weather, transport, demand or other causes that are not in the evidence.
+- Routes on-demand grocery-price questions through the Render evidence API, which selects the exact source, unit and report dates shown on the card before generating an answer. The same backend supports the weekly briefing.
+- Routes Vercel-sourced poultry and Hyderabad shop-price evidence through a separate authenticated server-to-server bridge; the OpenAI key is never sent to browser code or stored on Vercel.
+- Offers hosted OpenAI Responses API explanations when OPENAI_API_KEY is configured on Render, optional local Ollama for development, and a deterministic shopper-friendly evidence summary as a clearly labelled fallback. The AI must not invent causes that are not in the evidence.
 - Includes an explicitly labelled synthetic data generator and event simulator for testing the event-driven path without pretending that generated records are real market observations.
 - Serves a FastAPI API, a simple consumer-facing browser experience and a separate research view. The browser sync interaction returns immediately and reports each source's progress.
 
@@ -55,6 +57,14 @@ DoCA is useful for national retail and wholesale price monitoring. AGMARKNET/CED
 ## Product positioning
 
 See [Competitive Positioning](docs/COMPETITIVE_POSITIONING.md) for how RATEORA differs from financial charting, economic indicator and retail price-monitoring platforms, and what would make later releases more defensible.
+
+### Activate OpenAI explanations
+
+Add OPENAI_API_KEY to the Render API service Environment only. OPENAI_MODEL is configurable there and defaults to gpt-5.4-mini. Do not put the OpenAI key in Vercel, browser JavaScript, source control or a public issue.
+
+AI_EXPLAIN_BRIDGE_TOKEN is a separate random server-to-server secret configured on both Render and Vercel. It authenticates the Vercel function when it forwards a selected price card to the Render evidence service. It is not an OpenAI credential and does not incur model usage.
+
+The OpenAI Responses request uses store:false and a bounded output-token limit. When OPENAI_API_KEY is absent or the provider is unavailable, the application returns a factual, clearly labelled fallback. No key or model-generated answer is fabricated.
 
 ## Architecture
 

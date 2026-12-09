@@ -8,7 +8,7 @@ import time
 from datetime import date
 from contextlib import asynccontextmanager
 from threading import Lock
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
@@ -51,6 +51,23 @@ class BasketRequest(BaseModel):
     geography: str
     source: str = "observed"
     comparison_days: int = Field(default=30, ge=7, le=730)
+
+
+class ExternalExplainRequest(BaseModel):
+    source_kind: Literal["poultry", "hood"]
+    commodity: str = Field(min_length=1, max_length=100)
+    geography: str = Field(min_length=1, max_length=120)
+    latest_price: float = Field(gt=0, le=1000000)
+    base_unit: str = Field(min_length=1, max_length=40)
+    report_date: str = Field(min_length=10, max_length=10)
+    source: str = Field(min_length=1, max_length=120)
+    context: str = Field(default="", max_length=420)
+    previous_price: float | None = Field(default=None, gt=0, le=1000000)
+    previous_report_date: str | None = Field(default=None, min_length=10, max_length=10)
+    price_range_low: float | None = Field(default=None, gt=0, le=1000000)
+    price_range_high: float | None = Field(default=None, gt=0, le=1000000)
+    shop_count: int | None = Field(default=None, ge=0, le=100000)
+    question: str = Field(min_length=3, max_length=420)
 
 
 _sync_lock = Lock()
@@ -223,14 +240,27 @@ def analytics_explain(
     source: str = "observed",
     price_type: str = "retail",
     question: str | None = None,
+    data_source: str | None = None,
+    base_unit: str | None = None,
+    expected_latest_date: str | None = None,
+    expected_previous_date: str | None = None,
+    x_pricepath_ai_bridge_token: str | None = Header(default=None, alias="X-Pricepath-AI-Bridge-Token"),
 ) -> dict[str, Any]:
     """Answer a plain-language price question using only matching observed records."""
+    expected_token = getattr(settings, "ai_explain_bridge_token", "")
+    if expected_token and not secrets.compare_digest(x_pricepath_ai_bridge_token or "", expected_token):
+        raise HTTPException(status_code=401, detail="A valid explanation bridge token is required.")
     if not question or len(question.strip()) < 3:
         question = f"Why did {commodity} prices change?"
     if len(question) > 280:
         raise HTTPException(status_code=422, detail="Please keep the question under 280 characters.")
 
-    client_key = request.client.host if request.client else "unknown"
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    client_key = (
+        forwarded_for.split(",", 1)[0].strip()
+        if forwarded_for.strip()
+        else request.client.host if request.client else "unknown"
+    )
     now = time.monotonic()
     with _ask_rate_lock:
         recent = [stamp for stamp in _ask_requests.get(client_key, []) if now - stamp < 60]
@@ -246,6 +276,12 @@ def analytics_explain(
     ]
     if geography:
         candidates = [row for row in candidates if row["geography"].casefold() == geography.casefold()]
+    if data_source:
+        candidates = [row for row in candidates if row.get("source") == data_source]
+    if base_unit:
+        candidates = [row for row in candidates if row.get("base_unit") == base_unit]
+    if expected_latest_date:
+        candidates = [row for row in candidates if row.get("latest_date") == expected_latest_date]
     if not candidates:
         requested_area = (
             "that location" if geography == "__unmatched_location__"
@@ -327,7 +363,36 @@ def analytics_explain(
     ].sort_values("observed_date")
     price_frame = price_frame.drop_duplicates(subset=["observed_date"], keep="last")
     recent_comparison = None
-    if len(price_frame) >= 2:
+    if expected_previous_date:
+        previous_rows = price_frame[
+            price_frame["observed_date"].dt.date.astype(str) == expected_previous_date
+        ]
+        latest_rows = price_frame[
+            price_frame["observed_date"].dt.date.astype(str) == (expected_latest_date or selected["latest_date"])
+        ]
+        if previous_rows.empty or latest_rows.empty:
+            return {
+                "mode": "no_data",
+                "ai_available": False,
+                "explanation": "The exact report dates shown on this price card are no longer available together. Refresh the rates before asking for a comparison.",
+                "evidence": None,
+            }
+        previous = previous_rows.iloc[-1]
+        latest = latest_rows.iloc[-1]
+        previous_price = float(previous["price_value"])
+        latest_price = float(latest["price_value"])
+        recent_absolute = latest_price - previous_price
+        recent_comparison = {
+            "previous_date": expected_previous_date,
+            "previous_price": previous_price,
+            "latest_date": (expected_latest_date or selected["latest_date"]),
+            "latest_price": latest_price,
+            "absolute_change": recent_absolute,
+            "percentage_change": (
+                recent_absolute / previous_price * 100 if previous_price else None
+            ),
+        }
+    elif len(price_frame) >= 2:
         previous = price_frame.iloc[-2]
         latest = price_frame.iloc[-1]
         previous_price = float(previous["price_value"])
@@ -343,6 +408,7 @@ def analytics_explain(
                 recent_absolute / previous_price * 100 if previous_price else None
             ),
         }
+
 
     # Only give the AI a wholesale clue when both series cover the same two report dates.
     # A nearby but different reporting window is not a fair direct comparison.
@@ -360,17 +426,18 @@ def analytics_explain(
         ].sort_values("observed_date")
         for peer_type, peer_group in peer_frame.groupby("price_type"):
             peer_group = peer_group.drop_duplicates(subset=["observed_date"], keep="last")
-            if len(peer_group) < 2:
+            previous_date = recent_comparison["previous_date"]
+            latest_date = recent_comparison["latest_date"]
+            previous_rows = peer_group[
+                peer_group["observed_date"].dt.date.astype(str) == previous_date
+            ]
+            latest_rows = peer_group[
+                peer_group["observed_date"].dt.date.astype(str) == latest_date
+            ]
+            if previous_rows.empty or latest_rows.empty:
                 continue
-            peer_previous = peer_group.iloc[-2]
-            peer_latest = peer_group.iloc[-1]
-            previous_date = peer_previous["observed_date"].date().isoformat()
-            latest_date = peer_latest["observed_date"].date().isoformat()
-            if (
-                previous_date != recent_comparison["previous_date"]
-                or latest_date != recent_comparison["latest_date"]
-            ):
-                continue
+            peer_previous = previous_rows.iloc[-1]
+            peer_latest = latest_rows.iloc[-1]
             previous_value = float(peer_previous["price_value"])
             latest_value = float(peer_latest["price_value"])
             peer_change = latest_value - previous_value
@@ -418,6 +485,79 @@ def analytics_explain(
     answer["ai_available"] = answer.get("mode") in {"openai", "local_ollama"}
     answer["evidence"] = evidence
     return answer
+
+
+@app.post("/analytics/explain-external")
+def analytics_explain_external(
+    payload: ExternalExplainRequest,
+    request: Request,
+    x_pricepath_ai_bridge_token: str | None = Header(default=None, alias="X-Pricepath-AI-Bridge-Token"),
+) -> dict[str, Any]:
+    """Explain validated poultry/shop evidence supplied by the trusted Vercel proxy."""
+    expected_token = getattr(settings, "ai_explain_bridge_token", "")
+    if not expected_token or not secrets.compare_digest(x_pricepath_ai_bridge_token or "", expected_token):
+        raise HTTPException(status_code=401, detail="A valid explanation bridge token is required.")
+
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    client_key = (
+        forwarded_for.split(",", 1)[0].strip()
+        if forwarded_for.strip()
+        else request.client.host if request.client else "unknown"
+    )
+    now = time.monotonic()
+    with _ask_rate_lock:
+        recent = [stamp for stamp in _ask_requests.get(client_key, []) if now - stamp < 60]
+        if len(recent) >= 8:
+            raise HTTPException(status_code=429, detail="Please wait before asking another price question.")
+        recent.append(now)
+        _ask_requests[client_key] = recent
+
+    try:
+        report_date = date.fromisoformat(payload.report_date)
+        age_days = max((date.today() - report_date).days, 0)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="The publisher report date must use YYYY-MM-DD.")
+
+    recent_comparison = None
+    if payload.previous_price is not None and payload.previous_report_date:
+        try:
+            previous_date = date.fromisoformat(payload.previous_report_date)
+            if previous_date >= report_date:
+                raise ValueError
+            change = payload.latest_price - payload.previous_price
+            recent_comparison = {
+                "previous_date": previous_date.isoformat(),
+                "latest_date": report_date.isoformat(),
+                "previous_price": payload.previous_price,
+                "latest_price": payload.latest_price,
+                "absolute_change": change,
+                "percentage_change": change / payload.previous_price * 100,
+                "comparison_days": (report_date - previous_date).days,
+            }
+        except ValueError:
+            raise HTTPException(status_code=422, detail="The previous report date must be earlier than the latest report date.")
+
+    evidence: dict[str, Any] = {
+        "commodity": payload.commodity.strip(),
+        "geography": payload.geography.strip(),
+        "base_unit": payload.base_unit.strip(),
+        "price_type": "retail_shop_snapshot" if payload.source_kind == "hood" else "trade_reference",
+        "market_level": "local_retail_snapshot" if payload.source_kind == "hood" else "poultry_trade_reference",
+        "source": payload.source.strip(),
+        "source_kind": payload.source_kind,
+        "latest_price": payload.latest_price,
+        "latest_date": report_date.isoformat(),
+        "observation_age_days": age_days,
+        "recent_comparison": recent_comparison,
+        "source_context": payload.context.strip(),
+        "price_range_low": payload.price_range_low,
+        "price_range_high": payload.price_range_high,
+        "shop_count": payload.shop_count,
+    }
+    result = explain_with_ai(evidence, payload.question.strip())
+    result["ai_available"] = result.get("mode") in {"openai", "local_ollama"}
+    result["evidence"] = evidence
+    return result
 
 
 @app.post("/analytics/basket")

@@ -48,6 +48,7 @@ class Settings:
         "OPENAI_BASE_URL", "https://api.openai.com/v1"
     ).rstrip("/")
     openai_timeout_seconds: int = int(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
+    ai_explain_bridge_token: str = os.getenv("AI_EXPLAIN_BRIDGE_TOKEN", "").strip()
     ollama_enabled: bool = os.getenv("OLLAMA_ENABLED", "false").lower() == "true"
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
     ollama_model: str = os.getenv("OLLAMA_MODEL", "llama3.2:3b")

@@ -84,5 +84,47 @@ def test_no_openai_key_returns_clearly_labelled_factual_fallback(monkeypatch):
         "latest_date": "2026-12-08",
     })
     assert result["mode"] == "deterministic_fallback"
-    assert "show what changed, but not why" in result["explanation"]
+    assert "do not confirm the exact reason" in result["explanation"]
     assert "not a generated AI answer" in result["fallback_reason"]
+
+
+def test_snapshot_fallback_gives_price_limits_and_shopper_actions():
+    answer = explainer.deterministic_explanation(
+        {
+            "commodity": "Chicken curry cut",
+            "geography": "Hyderabad",
+            "base_unit": "kg",
+            "latest_price": 300,
+            "latest_date": "2026-12-09",
+            "source_kind": "hood",
+            "source_context": "Retailer-listed prices, not a wholesale market rate.",
+            "price_range_low": 240,
+            "price_range_high": 400,
+            "shop_count": 24,
+        },
+        "What can I do to save money?",
+    )
+
+    assert "₹300.00" in answer
+    assert "₹240.00 to ₹400.00" in answer
+    assert "24 shops" in answer
+    assert "not a historical price series" in answer
+    assert "compare the same quality" in answer
+    assert "familiar alternative" in answer
+
+
+def test_explanation_fallback_does_not_claim_unverified_cause():
+    answer = explainer.deterministic_explanation(
+        {
+            "commodity": "Onion",
+            "geography": "India",
+            "base_unit": "kg",
+            "latest_price": 49.56,
+            "latest_date": "2026-12-09",
+            "recent_comparison": None,
+        },
+        "Why did it increase?",
+    )
+
+    assert "cannot be confirmed" in answer
+    assert "do not confirm the exact reason" in answer
