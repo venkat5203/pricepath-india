@@ -22,3 +22,6 @@ The browser makes read-only API calls. The Vercel serverless sync proxy adds the
 - Fish rates link to the National Fisheries Development Board FMPIS dashboard. Fish values are market-, species-, size- and date-specific. Chicken and mutton shop-price links go to the local retailer-price source. These two sources are not republished as PRICEPATH national averages.
 
 The browser calls only the read-only public endpoints. Poultry parsing and AI credentials remain on the Vercel server side.
+
+- The config endpoint reports only whether Vercel OIDC/API authentication is available; it does not claim that model inference is activated. Vercel AI Gateway can return customer_verification_required until the team has a valid payment method on file. The on-demand dialog explains this requirement and links to Vercel's billing/pricing page. PRICEPATH does not create a payment method, buy credits, or enable auto top-up.
+- For produce cards, /api/ask reads observed prices directly and matches the selected commodity, geography, price type, source, market level, unit and exact report dates before sending evidence to the model. Retail and wholesale records are never blended into one series.

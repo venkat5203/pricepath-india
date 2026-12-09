@@ -137,37 +137,128 @@ export default async function handler(request, response) {
     if (!apiBase) {
       return response.status(503).json({ mode: "not_configured", aiAvailable: false, answer: "The PRICEPATH evidence service is not connected on this deployment." });
     }
-    const query = new URLSearchParams({
-      commodity,
-      source: "observed",
-      question,
-      price_type: priceType || "retail",
-    });
-    if (geography) query.set("geography", geography);
-    let evidenceResponse;
+
+    const selectedType = priceType || "retail";
+    const requestedSource = clean(item.source, 80);
+    const requestedUnit = clean(item.base_unit || item.baseUnit, 40);
+    const requestedMarket = clean(item.market_level || item.marketLevel, 40);
+    const latestDate = clean(item.latest_date, 10);
+    const previousDate = clean(item.previous_date, 10);
+    const query = new URLSearchParams({ source: "observed", commodity, limit: "20000" });
+    let observations;
     try {
-      const result = await fetch(apiBase + "/analytics/explain?" + query.toString(), {
+      const result = await fetch(apiBase + "/prices?" + query.toString(), {
         headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(15000),
       });
-      if (!result.ok) throw new Error("Evidence API returned " + result.status);
-      evidenceResponse = await result.json();
+      if (!result.ok) throw new Error("Price evidence API returned " + result.status);
+      observations = await result.json();
     } catch (_error) {
       return response.status(502).json({ mode: "source_unavailable", aiAvailable: false, answer: "I couldn't retrieve the latest matching price evidence. Please try again shortly." });
     }
-    if (!evidenceResponse.evidence) {
+
+    const allRows = Array.isArray(observations) ? observations : [];
+    const matchingRows = allRows.filter((row) =>
+      String(row.commodity || "").toLowerCase() === commodity.toLowerCase()
+      && String(row.price_type || "") === selectedType
+      && (!geography || String(row.geography || "").toLowerCase() === geography.toLowerCase())
+      && (!requestedSource || String(row.source || "") === requestedSource)
+      && (!requestedUnit || String(row.base_unit || "") === requestedUnit)
+      && (!requestedMarket || String(row.market_level || "") === requestedMarket)
+    );
+    const latest = matchingRows
+      .filter((row) => String(row.observed_date || "").slice(0, 10) === latestDate)
+      .sort((a, b) => Number(b.id || 0) - Number(a.id || 0))[0];
+    if (!latest || !latestDate) {
       return response.status(200).json({
         mode: "no_data",
         aiAvailable: false,
-        answer: evidenceResponse.explanation || "There is not enough matching public data to explain this price yet.",
+        answer: "I couldn't find the exact source, unit and report date shown on this card. I won't substitute a different market price. Please refresh the rates and try again.",
         sources: [],
       });
     }
-    evidence = evidenceResponse.evidence;
-    fallback = evidenceResponse.explanation || "The reports show a price movement, but the exact reason is not confirmed by the available data.";
-    sources = [sourceFor(evidence.source)];
-  }
 
+    const previous = matchingRows
+      .filter((row) => String(row.observed_date || "").slice(0, 10) === previousDate)
+      .sort((a, b) => Number(b.id || 0) - Number(a.id || 0))[0] || null;
+    const latestPrice = Number(latest.price_value);
+    const previousPrice = previous ? Number(previous.price_value) : null;
+    const delta = previous ? latestPrice - previousPrice : null;
+    const percentage = previousPrice ? (delta / previousPrice) * 100 : null;
+
+    let wholesaleComparison = null;
+    if (selectedType === "retail" && previous) {
+      const wholesaleRows = allRows.filter((row) =>
+        String(row.commodity || "").toLowerCase() === commodity.toLowerCase()
+        && String(row.price_type || "") === "wholesale"
+        && String(row.geography || "").toLowerCase() === String(latest.geography || "").toLowerCase()
+        && String(row.source || "") === String(latest.source || "")
+        && String(row.base_unit || "") === String(latest.base_unit || "")
+        && String(row.market_level || "") === String(latest.market_level || "")
+      );
+      const byDate = (date) => wholesaleRows
+        .filter((row) => String(row.observed_date || "").slice(0, 10) === date)
+        .sort((a, b) => Number(b.id || 0) - Number(a.id || 0))[0] || null;
+      const wp = byDate(previousDate);
+      const wl = byDate(latestDate);
+      if (wp && wl) {
+        const oldValue = Number(wp.price_value);
+        const newValue = Number(wl.price_value);
+        wholesaleComparison = {
+          previous_date: previousDate,
+          latest_date: latestDate,
+          previous_price: oldValue,
+          latest_price: newValue,
+          absolute_change: newValue - oldValue,
+          percentage_change: oldValue ? ((newValue - oldValue) / oldValue) * 100 : null,
+        };
+      }
+    }
+
+    evidence = {
+      commodity,
+      geography: latest.geography,
+      price_type: selectedType,
+      market_level: latest.market_level,
+      base_unit: latest.base_unit,
+      source: latest.source,
+      latest_date: latestDate,
+      latest_price: latestPrice,
+      previous_date: previous ? previousDate : null,
+      previous_price: previousPrice,
+      recent_comparison: previous ? {
+        previous_date: previousDate,
+        latest_date: latestDate,
+        previous_price: previousPrice,
+        latest_price: latestPrice,
+        absolute_change: delta,
+        percentage_change: percentage,
+        comparison_days: Math.round((Date.parse(latestDate) - Date.parse(previousDate)) / 86400000),
+      } : null,
+      wholesale_comparison: wholesaleComparison,
+      retrieved_at: latest.retrieved_at || null,
+      limitation: "Published observations show price movement, not proof of the reason behind it.",
+    };
+
+    if (!previous) {
+      fallback = "The latest reported " + selectedType + " price for " + commodity + " is ₹"
+        + latestPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 })
+        + " per " + String(latest.base_unit || "unit") + " in " + String(latest.geography || "the reported market")
+        + " on " + latestDate + ". A matching earlier observation is not available, so I cannot confirm whether it increased or decreased or explain a cause.";
+    } else {
+      const word = Math.abs(percentage || 0) < 0.05 ? "was almost unchanged" : (delta > 0 ? "increased" : "decreased");
+      fallback = "The reported " + selectedType + " price for " + commodity + " in "
+        + String(latest.geography || "the reported market") + " " + word + " from ₹"
+        + previousPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 }) + " on " + previousDate
+        + " to ₹" + latestPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 }) + " on " + latestDate
+        + " (" + (percentage > 0 ? "+" : "") + percentage.toFixed(1) + "%). "
+        + (wholesaleComparison
+          ? "The matching wholesale series also moved by " + wholesaleComparison.percentage_change.toFixed(1) + "% over the same dates. This is a clue, not proof of the cause."
+          : "A matching wholesale comparison is not available for both dates.")
+        + " The observations do not establish whether weather, transport, demand or supply caused the movement.";
+    }
+    sources = [sourceFor(latest.source)];
+  }
   const oidcHeader = request.headers?.["x-vercel-oidc-token"] || request.headers?.get?.("x-vercel-oidc-token");
   const token = process.env.VERCEL_OIDC_TOKEN || oidcHeader || process.env.AI_GATEWAY_API_KEY;
   if (!token) {

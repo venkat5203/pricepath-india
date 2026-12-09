@@ -17,7 +17,7 @@ const state = {
   assistantItem: null,
   assistantHistory: [],
   assistantBusy: false,
-  aiEnabled: false,
+  aiAuthReady: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -115,7 +115,7 @@ async function config() {
   const response = await fetch("/api/config", { cache: "no-store" });
   const settings = response.ok ? await response.json() : {};
   state.api = String(settings.apiBaseUrl || "").replace(/\/$/, "");
-  state.aiEnabled = Boolean(settings.aiEnabled);
+  state.aiAuthReady = Boolean(settings.aiAuthReady);
   if (!state.api) throw new Error("Set PRICEPATH_API_BASE_URL in Vercel to connect the live data service.");
 }
 
@@ -954,9 +954,9 @@ function openPriceAssistant(item) {
     + '<div class="ai-context-meta"><span>Report ' + escapeHtml(dateLabel(reportDate)) + '</span><span>' + escapeHtml(meaning) + '</span></div>';
   $("priceAiMessages").replaceChildren();
   addAssistantMessage("assistant", "I'll use the dated report for this item, compare matching market evidence where it exists, and separate confirmed facts from possible explanations. Ask me what changed or what you can do next.");
-  $("priceAiStatus").textContent = state.aiEnabled
-    ? "AI connected · evidence-first answers"
-    : "Evidence-first answers · AI connection may be unavailable";
+  $("priceAiStatus").textContent = state.aiAuthReady
+    ? "Secure sign-in available · model checked when you ask"
+    : "On-demand assistant · model connection not verified";
   $("priceAiInput").value = "";
   if (!dialog.open) dialog.showModal();
   window.setTimeout(() => $("priceAiInput").focus(), 80);
@@ -987,11 +987,22 @@ async function sendPriceQuestion(question) {
     if (!response.ok) throw new Error(result?.error || "The explanation could not be loaded.");
     pending.remove();
     const answer = result.answer || result.explanation || "The available reports do not provide enough evidence to answer that yet.";
-    addAssistantMessage("assistant", answer, result.sources || []);
+    const verificationRequired = result.gatewayError === "customer_verification_required";
+    if (verificationRequired) {
+      const activation = "\n\nTo activate model answers, the Vercel team needs a valid payment method on file to unlock its included AI Gateway credits. PRICEPATH is not purchasing credits or enabling automatic top-ups. Once the team verification is complete, ask this question again.";
+      addAssistantMessage("assistant", answer + activation, [
+        ...(result.sources || []),
+        { label: "Open Vercel AI Gateway", url: "https://vercel.com/ai-gateway" },
+        { label: "Vercel AI Gateway pricing and free credits", url: "https://vercel.com/docs/ai-gateway/pricing" },
+      ]);
+      $("priceAiStatus").textContent = "AI paused - Vercel account verification needed";
+    } else {
+      addAssistantMessage("assistant", answer, result.sources || []);
+      $("priceAiStatus").textContent = result.aiAvailable
+        ? "AI explanation · " + String(result.model || "connected model")
+        : "Evidence-based fallback · " + String(result.mode || "AI unavailable").replaceAll("_", " ");
+    }
     state.assistantHistory.push({ role: "assistant", content: answer });
-    $("priceAiStatus").textContent = result.aiAvailable
-      ? "AI explanation · " + String(result.model || "connected model")
-      : "Evidence-based fallback · " + String(result.mode || "AI unavailable").replaceAll("_", " ");
   } catch (error) {
     pending.remove();
     addAssistantMessage("assistant", "I couldn't retrieve an explanation just now. Please try again shortly. " + error.message);
