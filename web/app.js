@@ -662,9 +662,13 @@ async function buildClientBriefingFallback() {
   };
 }
 
-(async () => {
+let lastBriefingLoadAt = 0;
+let briefingRefreshInProgress = false;
+
+async function refreshWeeklyBriefing() {
+  if (briefingRefreshInProgress) return;
+  briefingRefreshInProgress = true;
   try {
-    await config();
     const health = await request("/health");
     let briefing;
     try {
@@ -673,12 +677,41 @@ async function buildClientBriefingFallback() {
       briefing = await buildClientBriefingFallback();
     }
     renderWeeklyBriefing(briefing, health);
+    lastBriefingLoadAt = Date.now();
+  } catch (error) {
+    if (!state.briefing) {
+      $("briefNotice").hidden = false;
+      $("briefNotice").textContent = "PRICEPATH could not load the latest market report. Please refresh in a moment.";
+      $("briefNotice").classList.add("warning");
+    }
+  } finally {
+    briefingRefreshInProgress = false;
+  }
+}
+
+(async () => {
+  try {
+    await config();
+    await refreshWeeklyBriefing();
   } catch (error) {
     $("briefNotice").hidden = false;
-    $("briefNotice").textContent = "PRICEPATH could not load the latest market report. Please refresh in a moment.";
+    $("briefNotice").textContent = "PRICEPATH could not connect to its market data service.";
     $("briefNotice").classList.add("warning");
   }
 })();
+
+// Recheck the public report every six hours while the dashboard is open.
+// A returning visitor also gets a fresh report immediately.
+const BRIEFING_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
+window.setInterval(() => {
+  if (!document.hidden) refreshWeeklyBriefing();
+}, BRIEFING_REFRESH_INTERVAL_MS);
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() - lastBriefingLoadAt >= BRIEFING_REFRESH_INTERVAL_MS) {
+    refreshWeeklyBriefing();
+  }
+});
 
 $("researchView").addEventListener("toggle", () => {
   if ($("researchView").open && !state.researchLoaded) {
@@ -781,13 +814,9 @@ function renderWeeklyBriefing(briefing, health) {
   state.briefing = briefing;
   const summary = briefing.summary || {};
   const aiAvailable = Boolean(briefing.ai_available);
-  const periodStart = briefing.period_start ? dateLabel(briefing.period_start) : "No earlier report";
-  const periodEnd = briefing.period_end ? dateLabel(briefing.period_end) : dateLabel(briefing.as_of_date);
-
-  $("briefDateRange").textContent = briefing.period_start && briefing.period_end
-    ? periodStart + " — " + periodEnd : "Waiting for comparison";
-  $("briefReportDate").textContent = "Latest report " + dateLabel(briefing.as_of_date);
-  $("briefUpdated").textContent = "Report checked " + timestampLabel(briefing.generated_at);
+  $("briefDateRange").textContent = "Last 7 days";
+  $("briefReportDate").textContent = "Latest available official reports";
+  $("briefUpdated").textContent = "Checks for new reports throughout the day";
   $("briefAiPill").className = "ai-pill " + (aiAvailable ? "connected" : "not-connected");
   $("briefAiPill").innerHTML = '<i></i>' + (aiAvailable ? "AI market explanations" : "Verified price report · AI commentary pending");
   $("statTracked").textContent = number(summary.items_tracked);
