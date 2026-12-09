@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "RATEORA - Everyday food-price intelligence",
+  "short_name": "RATEORA",
+  "description": "Daily food prices, clearly.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111b1a",
+  "theme_color": "#153a32",
+  "icons": [
+    {
+      "src": "/assets/rateora-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

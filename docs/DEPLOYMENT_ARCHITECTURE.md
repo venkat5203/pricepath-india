@@ -1,4 +1,4 @@
-# PRICEPATH India — Deployment architecture (v0.4)
+# RATEORA India — Deployment architecture (v0.4)
 
 ## Components
 

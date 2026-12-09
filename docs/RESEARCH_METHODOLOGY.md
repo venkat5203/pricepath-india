@@ -1,4 +1,4 @@
-# PRICEPATH India — Research Methodology
+# RATEORA India — Research Methodology
 
 ## Research question
 

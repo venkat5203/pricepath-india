@@ -580,7 +580,7 @@ footer a:hover{text-decoration:underline}
 }
 
 
-/* PRICEPATH consumer polish: adaptive appearance, protein rates and AI assistant */
+/* RATEORA consumer polish: adaptive appearance, protein rates and AI assistant */
 :root{
   --paper:#f4f0e7;
   --surface:#fffdf8;
@@ -826,3 +826,20 @@ html[data-theme="dark"] .hood-retail-pill{background:#273b2b;border-color:#506c5
 .hood-rates-block #hoodCards{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:950px){.hood-rates-block #hoodCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.hood-rates-block #hoodCards{grid-template-columns:1fr}}
+
+/* RATEORA visual identity */
+.simple-brand{gap:12px;min-width:0}
+.rateora-logo{display:block;flex:0 0 48px;width:48px;height:48px;object-fit:contain;border-radius:14px;box-shadow:0 5px 16px rgba(13,43,34,.18);transition:transform .18s ease,box-shadow .18s ease}
+.simple-brand:hover .rateora-logo{transform:translateY(-1px);box-shadow:0 8px 20px rgba(13,43,34,.22)}
+.simple-brand:focus-visible{outline:2px solid var(--gold);outline-offset:5px;border-radius:8px}
+.simple-wordmark{display:grid;gap:4px;min-width:0}
+.simple-wordmark b{display:block;color:var(--ink);font-size:13px;line-height:1;letter-spacing:.2em;font-weight:850}
+.simple-wordmark small{display:block;margin:0;color:var(--muted);font-size:7px;line-height:1.2;letter-spacing:.145em;font-weight:750}
+html[data-theme="dark"] .simple-wordmark b{color:#f1f4e9}
+html[data-theme="dark"] .simple-wordmark small{color:#a5b7aa}
+html[data-theme="dark"] .rateora-logo{box-shadow:0 5px 18px rgba(0,0,0,.24)}
+@media(max-width:480px){
+  .rateora-logo{width:42px;height:42px;flex-basis:42px}
+  .simple-wordmark b{font-size:12px;letter-spacing:.17em}
+  .simple-wordmark small{font-size:6px;letter-spacing:.105em}
+}

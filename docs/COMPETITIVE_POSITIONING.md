@@ -1,12 +1,12 @@
-# PRICEPATH India — Competitive Positioning
+# RATEORA India — Competitive Positioning
 
 ## Product thesis
 
-PRICEPATH is not intended to replace TradingView, Trading Economics, Price2Spy, DataWeave or India's official price-monitoring systems. Those products and systems solve adjacent problems well. PRICEPATH is a focused analytical workbench for investigating price transmission and consumer affordability using public price observations.
+RATEORA is not intended to replace TradingView, Trading Economics, Price2Spy, DataWeave or India's official price-monitoring systems. Those products and systems solve adjacent problems well. RATEORA is a focused analytical workbench for investigating price transmission and consumer affordability using public price observations.
 
 ## Adjacent products and systems
 
-| Product / system | Primary job it is known for | What PRICEPATH learns from it | PRICEPATH's narrower research focus |
+| Product / system | Primary job it is known for | What RATEORA learns from it | RATEORA's narrower research focus |
 |---|---|---|---|
 | TradingView | Financial-market charting, technical analysis, alerts and market data | Fast charts, flexible time ranges, indicators and user-facing alerts | Compare market/commodity prices with retail-price and affordability observations where data can be matched |
 | Trading Economics | Economic indicators, financial-market series, calendars and forecasts | Broad economic context and consistent time-series presentation | Trace item/commodity price changes through available upstream and consumer-price levels |
@@ -15,13 +15,13 @@ PRICEPATH is not intended to replace TradingView, Trading Economics, Price2Spy, 
 | Department of Consumer Affairs price monitoring | Official monitoring of essential-commodity retail and wholesale prices | Use official published observations as an evidence source | Add reproducible analytics, cross-source quality checks, pass-through diagnostics and household-basket calculations |
 | AGMARKNET / CEDA | Agricultural market / mandi price observations | Market-level upstream context | Keep mandi, wholesale and retail levels distinct; compare only with defensible product/location/unit matches |
 
-This table summarizes product positioning at a high level; it is not a complete feature-by-feature audit of each vendor. Existing platforms may support custom integrations, scripts or reports that overlap with individual PRICEPATH features.
+This table summarizes product positioning at a high level; it is not a complete feature-by-feature audit of each vendor. Existing platforms may support custom integrations, scripts or reports that overlap with individual RATEORA features.
 
 ## The differentiator is a workflow, not a chart
 
 A historical chart answers: **What did this price do?**
 
-PRICEPATH aims to investigate:
+RATEORA aims to investigate:
 
 1. **Detect:** Which item or market has experienced a price shock?
 2. **Trace:** What happened to the related mandi, wholesale and retail observations?
@@ -41,7 +41,7 @@ The first release implements parts of this workflow. It does not yet have a comp
 - A retail-minus-wholesale spread is not retailer profit. It can include freight, storage, spoilage, handling, tax, quality, timing and other costs.
 - Falling raw commodity prices do not prove that a finished-product price should immediately fall. Inventory, contracts, processing, energy, labour, packaging, demand and replacement costs also matter.
 
-For these reasons, PRICEPATH uses strict matching, preserves source metadata and returns an insufficient-data status rather than forcing an invalid comparison.
+For these reasons, RATEORA uses strict matching, preserves source metadata and returns an insufficient-data status rather than forcing an invalid comparison.
 
 ## What could become defensible novelty in later releases
 

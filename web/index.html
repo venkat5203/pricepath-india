@@ -3,18 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#213d31">
-<meta name="description" content="Simple daily food-price snapshots for India. Search everyday items and see the latest reported rates and trends.">
-<title>PRICEPATH India — Daily food rates</title>
+<meta name="theme-color" content="#153a32">
+<meta property="og:site_name" content="RATEORA">
+<meta name="description" content="RATEORA makes everyday food prices easier to understand. Compare reported vegetable, staple, egg, chicken and mutton prices, check fish-market sources and explore price movements.">
+<title>RATEORA - Everyday food prices, clearly</title>
+<link rel="icon" type="image/svg+xml" href="/assets/rateora-mark.svg">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="application-name" content="RATEORA">
+<meta property="og:title" content="RATEORA - Everyday food prices, clearly">
+<meta property="og:description" content="Daily food prices, clearer context and practical answers for everyday households.">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <div class="shell">
   <main class="main">
     <header class="simple-header">
-      <a class="simple-brand" href="/" aria-label="PRICEPATH India home">
-        <span class="simple-mark">P<span>.</span></span>
-        <span><b>PRICEPATH</b><small>INDIA</small></span>
+      <a class="simple-brand" href="/" aria-label="RATEORA India home">
+        <img class="rateora-logo" src="/assets/rateora-mark.svg" alt="" width="48" height="48">
+        <span class="simple-wordmark"><b>RATEORA</b><small>FOOD PRICE INTELLIGENCE</small></span>
       </a>
       <div class="header-right">
         <div class="header-meta">
@@ -36,7 +42,7 @@
     <section class="daily-hero" aria-labelledby="daily-title">
       <div class="daily-hero-copy">
         <div class="daily-kicker"><span></span> DAILY MARKET RATES</div>
-        <h1 id="daily-title">Everyday food prices,<br><em>made simple.</em></h1>
+        <h1 id="daily-title">Know your food prices.<br><em>Without the guesswork.</em></h1>
         <p>Find the latest reported price for the food you buy. Search an item, compare retail and wholesale rates, and see its recent movement.</p>
       </div>
       <aside class="daily-date-card">
@@ -113,7 +119,7 @@
           <span class="source-kicker">OFFICIAL FISH MARKETS &#183; NFDB</span>
           <div class="source-card-icon" aria-hidden="true">&#128031;</div>
           <h3>Fish prices by market and species</h3>
-          <p>Choose a fish market, species, size and report date in the National Fisheries Development Board portal. Fish quotes are market-specific, so PRICEPATH does not turn them into a city-wide shop average.</p>
+          <p>Choose a fish market, species, size and report date in the National Fisheries Development Board portal. Fish quotes are market-specific, so RATEORA does not turn them into a city-wide shop average.</p>
           <div class="source-card-meta">Telangana market directory &#183; 8 retail and 5 wholesale markets listed</div>
           <a href="https://fmpisnfdb.in/prices/dashboard" target="_blank" rel="noreferrer">Open official fish price dashboard <span aria-hidden="true">&#8599;</span></a><div class="source-card-links"><a href="https://fmpisnfdb.in/markets/listing/25" target="_blank" rel="noreferrer">Telangana market directory <span aria-hidden="true">&#8599;</span></a></div>
         </article>
@@ -132,10 +138,10 @@
       <p class="nonveg-footnote">Egg figures are suggested NECC-zone wholesale references. Broiler rates are for live birds, not dressed meat. Fish quotes depend on market, species and size. Always check the report date and compare like-for-like shop prices before buying.</p>
     </section>
     <details class="how-it-works">
-      <summary>How PRICEPATH explains a price change</summary>
+      <summary>How RATEORA explains a price change</summary>
       <div class="how-copy">
-        <p>First, PRICEPATH compares the same food item, market level, unit and reporting dates. Then it checks whether a matching wholesale price moved too. The dashboard turns those facts into a short explanation in everyday language; AI-generated commentary is shown only when the AI service is connected.</p>
-        <p>It will not invent a shortage, bad weather, transport problem or policy change when the data does not show one. When the evidence is incomplete, PRICEPATH says the reason is not confirmed.</p>
+        <p>First, RATEORA compares the same food item, market level, unit and reporting dates. Then it checks whether a matching wholesale price moved too. The dashboard turns those facts into a short explanation in everyday language; AI-generated commentary is shown only when the AI service is connected.</p>
+        <p>It will not invent a shortage, bad weather, transport problem or policy change when the data does not show one. When the evidence is incomplete, RATEORA says the reason is not confirmed.</p>
       </div>
     </details>
 
@@ -175,11 +181,11 @@
       <section class="section reading-section" aria-labelledby="reading-title">
         <div class="section-head"><div><div class="eyebrow">A QUICK GUIDE</div><h2 id="reading-title">Three numbers. Three different markets.</h2></div></div>
         <div class="reading-grid">
-          <article class="reading-card retail-card"><span class="reading-kicker">01 · HOUSEHOLD</span><h3>Retail price</h3><p>The reported consumer-facing price. PRICEPATH currently receives national DoCA snapshots, not the bill from every shop.</p><span class="reading-source">Source · Department of Consumer Affairs</span></article>
+          <article class="reading-card retail-card"><span class="reading-kicker">01 · HOUSEHOLD</span><h3>Retail price</h3><p>The reported consumer-facing price. RATEORA currently receives national DoCA snapshots, not the bill from every shop.</p><span class="reading-source">Source · Department of Consumer Affairs</span></article>
           <article class="reading-card wholesale-card"><span class="reading-kicker">02 · SUPPLY CHAIN</span><h3>Wholesale price</h3><p>A national wholesale reference. It is not automatically the purchase cost paid by a particular retailer.</p><span class="reading-source">Source · Department of Consumer Affairs</span></article>
           <article class="reading-card mandi-card"><span class="reading-kicker">03 · UPSTREAM MARKET</span><h3>Mandi price & arrivals</h3><p>District or market-level modal prices and reported arrivals from regulated agricultural markets. These are upstream observations, not shop-level retail prices.</p><span class="reading-source">Source · AGMARKNET / CEDA</span></article>
         </div>
-        <p class="plain-explainer">A source check asks a publisher for its latest available report. It does not make the source update more frequently. Each chart and table shows the date of the observation, separately from when PRICEPATH retrieved it.</p>
+        <p class="plain-explainer">A source check asks a publisher for its latest available report. It does not make the source update more frequently. Each chart and table shows the date of the observation, separately from when RATEORA retrieved it.</p>
       </section>
 
       <section id="syncPanel" class="section sync-panel" hidden aria-live="polite">
@@ -201,14 +207,14 @@
             <select id="unitSelect"><option value="">Loading…</option></select>
           </div>
         </div>
-        <div class="chart-explainer" id="chartContext"><b>How to read this chart</b><span>Each line is a separate source and geography. A gap means that source did not report an observation for that date; PRICEPATH does not fill missing days.</span></div>
+        <div class="chart-explainer" id="chartContext"><b>How to read this chart</b><span>Each line is a separate source and geography. A gap means that source did not report an observation for that date; RATEORA does not fill missing days.</span></div>
         <article class="panel chart-panel">
           <div class="panel-head"><div><b id="chartTitle">Commodity price movement</b><small id="chartMeta">Waiting for the selected series</small></div><div id="legend" class="legend"></div></div>
           <div class="chart-wrap"><canvas id="priceChart" height="300" aria-label="Price trend chart"></canvas></div>
           <div class="chart-foot"><span>The chart keeps different units on separate views. The table below shows exact observation dates, values and publishers.</span><span id="chartCount">—</span></div>
         </article>
         <article class="panel table-panel">
-          <div class="panel-head"><div><b>Latest reported observations</b><small>Observation date is when the market figure applies. Retrieved date is when PRICEPATH fetched it.</small></div></div>
+          <div class="panel-head"><div><b>Latest reported observations</b><small>Observation date is when the market figure applies. Retrieved date is when RATEORA fetched it.</small></div></div>
           <div class="table-scroll"><table><thead><tr><th>Observation date</th><th>Commodity</th><th>Market / geography</th><th>Market level</th><th>Price</th><th>Publisher</th><th>Record type</th></tr></thead><tbody id="researchPriceRows"><tr><td colspan="7" class="empty">Waiting for data</td></tr></tbody></table></div>
         </article>
       </section>
@@ -228,15 +234,15 @@
           <article class="panel"><div class="panel-head"><div><b>Source coverage & freshness</b><small>Latest published observation versus last retrieval</small></div></div><div id="coverageList" class="coverage-list"><div class="empty">Loading coverage…</div></div></article>
           <article class="panel"><div class="panel-head"><div><b>Recent source activity</b><small>What was checked, when it finished and how many rows were saved</small></div></div><div id="runList" class="run-list"><div class="empty">Loading source runs…</div></div></article>
         </div>
-        <div class="source-note"><b>Important:</b> PRICEPATH does not call a six-hour polling schedule “live prices”. DoCA publishes its own daily snapshots; CEDA describes Agri Market Data as monthly updated. Older archive records may be stale. The exact observation date is the reference point for every interpretation.</div>
+        <div class="source-note"><b>Important:</b> RATEORA does not call a six-hour polling schedule “live prices”. DoCA publishes its own daily snapshots; CEDA describes Agri Market Data as monthly updated. Older archive records may be stale. The exact observation date is the reference point for every interpretation.</div>
       </section>
     </details>
 
     <footer class="public-footer">
-      <div><b>PRICEPATH India</b> <span>Independent market research · Public prices are published on their own schedules.</span></div>
+      <div><b>RATEORA India</b> <span>Independent market research · Public prices are published on their own schedules.</span></div>
       <div class="footer-links"><a href="/docs" target="_blank" rel="noreferrer">API documentation</a><a href="https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx" target="_blank" rel="noreferrer">DoCA source</a><a href="https://agmarknet.gov.in/" target="_blank" rel="noreferrer">AGMARKNET</a><a href="https://ceda.ashoka.edu.in/api-terms-conditions/" target="_blank" rel="noreferrer">CEDA terms</a></div>
       <div class="ceda-attribution">
-        <span>Source: “CEDA Agri Market Data (CEDA-AMD), 2000–2023”. Centre for Economic Data &amp; Analysis, Ashoka University. Used for non-commercial purposes only; CEDA does not endorse PRICEPATH. <a href="https://ceda.ashoka.edu.in/agmarknet/" target="_blank" rel="noreferrer">Data source</a></span>
+        <span>Source: “CEDA Agri Market Data (CEDA-AMD), 2000–2023”. Centre for Economic Data &amp; Analysis, Ashoka University. Used for non-commercial purposes only; CEDA does not endorse RATEORA. <a href="https://ceda.ashoka.edu.in/agmarknet/" target="_blank" rel="noreferrer">Data source</a></span>
         <img src="/assets/ceda-logo.svg" alt="Centre for Economic Data and Analysis logo">
       </div>
     </footer>
@@ -249,7 +255,7 @@
       <div class="ai-brand">
         <span class="ai-brand-mark" aria-hidden="true">&#10022;</span>
         <div>
-          <span class="ai-eyebrow">PRICEPATH AI &#183; ON DEMAND</span>
+          <span class="ai-eyebrow">RATEORA AI &#183; ON DEMAND</span>
           <h2 id="priceAiTitle">Understand this price</h2>
           <p>Ask about the movement, what the data does and does not show, or what you can do next.</p>
         </div>
@@ -264,12 +270,12 @@
     </div>
     <div id="priceAiMessages" class="ai-messages" role="log" aria-live="polite">
       <div class="ai-message assistant">
-        <span class="ai-message-label">PRICEPATH AI</span>
+        <span class="ai-message-label">RATEORA AI</span>
         <p>I'll look at this item's dated report and any matching market evidence. I won't guess at a cause the data cannot confirm.</p>
       </div>
     </div>
     <form id="priceAiForm" class="ai-chat-form">
-      <textarea id="priceAiInput" rows="2" maxlength="420" placeholder="Ask a question about this price&hellip;" required required></textarea>
+      <textarea id="priceAiInput" rows="2" maxlength="420" placeholder="Ask a question about this price&hellip;" required></textarea>
       <button id="priceAiSend" type="submit"><span>Ask</span><span aria-hidden="true">&uarr;</span></button>
     </form>
     <div class="ai-dialog-footer">

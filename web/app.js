@@ -40,7 +40,7 @@ const sourceNames = {
 const seriesColors = ["#bd6248", "#497a5b", "#c19138", "#7b627b", "#648b8d", "#88715c"];
 
 async function request(path, options = {}) {
-  if (!state.api) throw new Error("PRICEPATH_API_BASE_URL is not configured in Vercel.");
+  if (!state.api) throw new Error("RATEORA is not connected. Configure PRICEPATH_API_BASE_URL in Vercel.");
   const headers = { ...(options.headers || {}) };
   if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
   const response = await fetch(state.api + path, { ...options, headers });
@@ -289,10 +289,10 @@ async function explorer() {
   const unverified = unitRows.some((row) => row.base_unit === "source_price_unit");
   $("chartContext").innerHTML = "<b>How to read this chart</b><span>"
     + (unverified
-      ? "These CEDA modal prices are shown in the provider's returned values. The API response does not specify the unit, so PRICEPATH does not convert or combine them with ₹/kg series."
+      ? "These CEDA modal prices are shown in the provider's returned values. The API response does not specify the unit, so RATEORA does not convert or combine them with ₹/kg series."
       : mandi
         ? "The green wholesale, terracotta retail and ochre mandi lines describe different points in the chain. Mandi observations are upstream market prices; they are not the same shops or dates as national retail snapshots."
-        : "Each line is a separate source and geography. A gap means that source did not report an observation for that date; PRICEPATH does not interpolate or fill missing days.")
+        : "Each line is a separate source and geography. A gap means that source did not report an observation for that date; RATEORA does not interpolate or fill missing days.")
     + "</span>";
 }
 
@@ -694,7 +694,7 @@ async function refreshWeeklyBriefing() {
   } catch (error) {
     if (!state.briefing) {
       $("briefNotice").hidden = false;
-      $("briefNotice").textContent = "PRICEPATH could not load the latest reported rates. Please refresh in a moment.";
+      $("briefNotice").textContent = "RATEORA could not load the latest reported rates. Please refresh in a moment.";
       $("briefNotice").className = "daily-notice warning";
     }
   } finally { briefingRefreshInProgress = false; }
@@ -706,7 +706,7 @@ async function refreshWeeklyBriefing() {
     await refreshWeeklyBriefing();
   } catch (error) {
     $("briefNotice").hidden = false;
-    $("briefNotice").textContent = "PRICEPATH could not connect to its market data service.";
+    $("briefNotice").textContent = "RATEORA could not connect to its market data service.";
     $("briefNotice").className = "daily-notice warning";
   }
 })();
@@ -956,7 +956,7 @@ function addAssistantMessage(role, content, sources = []) {
   node.className = "ai-message " + (role === "assistant" ? "assistant" : "user");
   const label = document.createElement("span");
   label.className = "ai-message-label";
-  label.textContent = role === "assistant" ? "PRICEPATH AI" : "YOU";
+  label.textContent = role === "assistant" ? "RATEORA AI" : "YOU";
   const paragraph = document.createElement("p");
   paragraph.textContent = content;
   node.append(label, paragraph);
@@ -1032,7 +1032,7 @@ async function sendPriceQuestion(question) {
     const answer = result.answer || result.explanation || "The available reports do not provide enough evidence to answer that yet.";
     const verificationRequired = result.gatewayError === "customer_verification_required";
     if (verificationRequired) {
-      const activation = "\n\nTo activate model answers, the Vercel team needs a valid payment method on file to unlock its included AI Gateway credits. PRICEPATH is not purchasing credits or enabling automatic top-ups. Once the team verification is complete, ask this question again.";
+      const activation = "\n\nTo activate model answers, the Vercel team needs a valid payment method on file to unlock its included AI Gateway credits. RATEORA is not purchasing credits or enabling automatic top-ups. Once the team verification is complete, ask this question again.";
       addAssistantMessage("assistant", answer + activation, [
         ...(result.sources || []),
         { label: "Open Vercel AI Gateway", url: "https://vercel.com/ai-gateway" },
@@ -1184,11 +1184,11 @@ function applyThemePreference() {
 function initTheme() {
   const select = $("themeMode");
   let stored = "auto";
-  try { stored = localStorage.getItem("pricepath_theme_mode") || "auto"; } catch (_error) {}
+  try { stored = localStorage.getItem("rateora_theme_mode") || localStorage.getItem("pricepath_theme_mode") || "auto"; } catch (_error) {}
   if (!["auto", "light", "dark"].includes(stored)) stored = "auto";
   select.value = stored;
   select.addEventListener("change", () => {
-    try { localStorage.setItem("pricepath_theme_mode", select.value); } catch (_error) {}
+    try { localStorage.setItem("rateora_theme_mode", select.value); } catch (_error) {}
     applyThemePreference();
   });
   applyThemePreference();

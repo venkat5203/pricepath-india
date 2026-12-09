@@ -1,8 +1,8 @@
-# PRICEPATH India
+# RATEORA - Everyday Food Price Intelligence
 
-**Price Transmission, Persistence & Consumer Affordability Intelligence**
+**Everyday food-price intelligence for Indian households.**
 
-PRICEPATH investigates the path from upstream market prices to retail prices and the resulting household cost impact. It is designed as a practical data analytics / data engineering / applied AI portfolio project, not as a stock-chart clone.
+RATEORA investigates the path from upstream market prices to retail prices and the resulting household cost impact. It is designed as a practical data analytics / data engineering / applied AI portfolio project, not as a stock-chart clone.
 
 ## What the current build does
 
@@ -34,26 +34,26 @@ PRICEPATH investigates the path from upstream market prices to retail prices and
 
 ## Data sources
 
-| Source | What PRICEPATH reads | Frequency / scope | Official documentation |
+| Source | What RATEORA reads | Frequency / scope | Official documentation |
 |---|---|---|---|
 | Department of Consumer Affairs | All-India retail essential-commodity price summary | Daily publication; includes current and selected comparison dates | [Retail report](https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx) · [Wholesale report](https://fcainfoweb.nic.in/Reports/DB/DBprices_W.aspx) · [Price Monitoring Division](https://consumeraffairs.gov.in/pages/price-monitoring-division) |
-| CEDA Data Portal API (preferred when `CEDA_API_KEY` is set) | District-level Agri Market Data prices and quantities through the authenticated v1 API | CEDA describes this dataset as updated monthly; PRICEPATH displays each returned observation date | [API documentation](https://api.ceda.ashoka.edu.in/documentation/) · [Data Portal notes](https://ceda.ashoka.edu.in/data-portal/) · [API terms](https://ceda.ashoka.edu.in/api-terms-conditions/) |
+| CEDA Data Portal API (preferred when `CEDA_API_KEY` is set) | District-level Agri Market Data prices and quantities through the authenticated v1 API | CEDA describes this dataset as updated monthly; RATEORA displays each returned observation date | [API documentation](https://api.ceda.ashoka.edu.in/documentation/) · [Data Portal notes](https://ceda.ashoka.edu.in/data-portal/) · [API terms](https://ceda.ashoka.edu.in/api-terms-conditions/) |
 | Legacy CEDA AGMARKNET API (fallback) | Historical Telangana mandi modal prices and arrival quantities | Source observations can be stale; the latest returned date is displayed | [Legacy API](https://agmarknet.ceda.ashoka.edu.in/api/) |
 | MoSPI CPI API | Reserved for a later CPI context connector | Monthly; requires one-time user signup and short-lived access token | [CPI API manual](https://www.api.mospi.gov.in/API/CPI%20API%20User%20Manual.pdf) |
 
 ### Enable the authenticated CEDA Data Portal API
 
-For production, add `CEDA_API_KEY` to the Render web service's Environment settings. The application sends it as an `Authorization: Bearer` header from the backend only. Do not put this key in Vercel, browser JavaScript, `.env.example`, GitHub or a public issue. When the key is present, PRICEPATH prefers the current CEDA Data Portal API; otherwise it continues using the legacy public AGMARKNET adapter.
+For production, add `CEDA_API_KEY` to the Render web service's Environment settings. The application sends it as an `Authorization: Bearer` header from the backend only. Do not put this key in Vercel, browser JavaScript, `.env.example`, GitHub or a public issue. When the key is present, RATEORA prefers the current CEDA Data Portal API; otherwise it continues using the legacy public AGMARKNET adapter.
 
-The current API response schema does not declare the modal-price or arrival-quantity units. PRICEPATH stores those values separately from verified ₹/kg series until the publisher's unit definition can be confirmed. CEDA's Data Portal notes describe Agri Market Data as monthly updated, not tick-by-tick. The API terms currently allow non-commercial use only and require attribution and the CEDA logo; obtain separate written permission before commercial use.
+The current API response schema does not declare the modal-price or arrival-quantity units. RATEORA stores those values separately from verified ₹/kg series until the publisher's unit definition can be confirmed. CEDA's Data Portal notes describe Agri Market Data as monthly updated, not tick-by-tick. The API terms currently allow non-commercial use only and require attribution and the CEDA logo; obtain separate written permission before commercial use.
 
 ### Why two different market feeds?
 
-DoCA is useful for national retail and wholesale price monitoring. AGMARKNET/CEDA is useful for market-level mandi prices and can help investigate upstream agricultural movements. They have different granularity, measurement units and reporting processes. PRICEPATH retains those distinctions and only calculates matched comparisons where the records are genuinely comparable.
+DoCA is useful for national retail and wholesale price monitoring. AGMARKNET/CEDA is useful for market-level mandi prices and can help investigate upstream agricultural movements. They have different granularity, measurement units and reporting processes. RATEORA retains those distinctions and only calculates matched comparisons where the records are genuinely comparable.
 
 ## Product positioning
 
-See [Competitive Positioning](docs/COMPETITIVE_POSITIONING.md) for how PRICEPATH differs from financial charting, economic indicator and retail price-monitoring platforms, and what would make later releases more defensible.
+See [Competitive Positioning](docs/COMPETITIVE_POSITIONING.md) for how RATEORA differs from financial charting, economic indicator and retail price-monitoring platforms, and what would make later releases more defensible.
 
 ## Architecture
 
