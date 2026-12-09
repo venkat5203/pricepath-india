@@ -41,3 +41,71 @@ def test_demo_scenario_models_faster_upward_than_downward_pass_through(monkeypat
     assert result["status"] == "exploratory_result"
     assert result["beta_up"] > result["beta_down"]
     assert result["matched_observations"] >= 30
+
+
+
+def test_household_basket_uses_matching_historical_observations(monkeypatch):
+    import pandas as pd
+    from pricepath.services import analytics
+
+    frame = pd.DataFrame([
+        {"commodity": "Rice", "geography": "India", "price_type": "retail", "base_unit": "kg", "source": "DOCA_PRICE_MONITORING", "market_level": "national_average", "observed_date": "2026-12-02", "price_value": 50.0},
+        {"commodity": "Rice", "geography": "India", "price_type": "retail", "base_unit": "kg", "source": "DOCA_PRICE_MONITORING", "market_level": "national_average", "observed_date": "2026-12-09", "price_value": 54.0},
+        {"commodity": "Eggs", "geography": "India", "price_type": "retail", "base_unit": "dozen", "source": "DOCA_PRICE_MONITORING", "market_level": "national_average", "observed_date": "2026-12-02", "price_value": 80.0},
+        {"commodity": "Eggs", "geography": "India", "price_type": "retail", "base_unit": "dozen", "source": "DOCA_PRICE_MONITORING", "market_level": "national_average", "observed_date": "2026-12-09", "price_value": 85.0},
+    ])
+    monkeypatch.setattr(analytics, "load_prices", lambda **kwargs: frame)
+
+    result = analytics.household_basket_impact({"Rice": 2, "Eggs": 1}, "India", comparison_days=7)
+
+    assert result["status"] == "ok"
+    assert result["current_basket_cost"] == 193.0
+    assert result["comparison_basket_cost"] == 180.0
+    assert result["additional_cost"] == 13.0
+    assert result["compared_items"] == 2
+    assert result["comparison_complete"] is True
+    eggs = next(item for item in result["line_items"] if item["commodity"] == "Eggs")
+    assert eggs["base_unit"] == "dozen"
+    assert eggs["comparison_observation_date"] == "2026-12-02"
+
+
+def test_household_basket_excludes_stale_items_and_does_not_invent_comparisons(monkeypatch):
+    import pandas as pd
+    from pricepath.services import analytics
+
+    frame = pd.DataFrame([
+        {"commodity": "Rice", "geography": "India", "price_type": "retail", "base_unit": "kg", "source": "DOCA_PRICE_MONITORING", "market_level": "national_average", "observed_date": "2026-12-09", "price_value": 54.0},
+        {"commodity": "Potato", "geography": "India", "price_type": "retail", "base_unit": "kg", "source": "DOCA_PRICE_MONITORING", "market_level": "national_average", "observed_date": "2026-12-01", "price_value": 20.0},
+    ])
+    monkeypatch.setattr(analytics, "load_prices", lambda **kwargs: frame)
+
+    result = analytics.household_basket_impact({"Rice": 2, "Potato": 1}, "India", comparison_days=7)
+
+    assert result["status"] == "ok"
+    assert result["current_basket_cost"] == 108.0
+    assert result["comparison_basket_cost"] is None
+    assert result["additional_cost"] is None
+    assert result["compared_items"] == 0
+    assert "Potato" in result["missing_commodities"]
+    assert "older than the newest report" in next(item["reason"] for item in result["unavailable_items"] if item["commodity"] == "Potato")
+
+
+
+def test_household_basket_rejects_distant_comparison_baseline(monkeypatch):
+    import pandas as pd
+    from pricepath.services import analytics
+
+    frame = pd.DataFrame([
+        {"commodity": "Rice", "geography": "India", "price_type": "retail", "base_unit": "kg", "source": "DOCA_PRICE_MONITORING", "market_level": "national_average", "observed_date": "2026-11-27", "price_value": 45.0},
+        {"commodity": "Rice", "geography": "India", "price_type": "retail", "base_unit": "kg", "source": "DOCA_PRICE_MONITORING", "market_level": "national_average", "observed_date": "2026-12-09", "price_value": 54.0},
+    ])
+    monkeypatch.setattr(analytics, "load_prices", lambda **kwargs: frame)
+
+    result = analytics.household_basket_impact({"Rice": 2}, "India", comparison_days=7)
+
+    assert result["status"] == "ok"
+    assert result["current_basket_cost"] == 108.0
+    assert result["comparison_basket_cost"] is None
+    assert result["additional_cost"] is None
+    assert result["compared_items"] == 0
+    assert "close matching observation from the comparison period" in result["unavailable_items"][0]["reason"]

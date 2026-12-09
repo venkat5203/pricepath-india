@@ -78,8 +78,8 @@ RATEORA is an everyday food-price information product for Indian households. It 
 
 ## Release sequence
 
-1. Launch readiness and brand/domain.
-2. Fish plus additional daily-consumption sources.
-3. Household basket and city selection.
-4. Verified AI explanations.
-5. Reliability, monitoring and public launch.
+1. Verified AI explanations and a visible cost / usage guardrail.
+2. Fish plus additional daily-consumption sources, with dated market, species, size and unit records.
+3. Shareable basket summary and local basket coverage after comparable city-level histories exist.
+4. Privacy, accessibility, browser automation, monitoring and public-launch readiness.
+5. Select and clear a permanent product name, then update the identity once rather than repeatedly rebranding.

@@ -18,7 +18,35 @@ const state = {
   assistantHistory: [],
   assistantBusy: false,
   aiAuthReady: false,
+  basketItems: [],
+  basketResult: null,
+  basketBusy: false,
+  basketInitialized: false,
+  basketHasSavedList: false,
 };
+
+const DEFAULT_BASKET_ITEMS = [
+  { commodity: "Rice", quantity: 5 },
+  { commodity: "Atta (Wheat)", quantity: 2 },
+  { commodity: "Tur/Arhar Dal", quantity: 1 },
+  { commodity: "Onion", quantity: 1 },
+  { commodity: "Potato", quantity: 2 },
+  { commodity: "Tomato", quantity: 1 },
+  { commodity: "Eggs", quantity: 1 },
+];
+const BASKET_STORAGE_KEY = "rateora_household_basket_v1";
+const BASKET_ALLOWED_UNITS = new Set(["kg", "litre", "dozen"]);
+try {
+  const savedBasket = JSON.parse(localStorage.getItem(BASKET_STORAGE_KEY) || "null");
+  if (Array.isArray(savedBasket)) {
+    state.basketHasSavedList = true;
+    state.basketItems = savedBasket
+      .filter((item) => item && typeof item.commodity === "string")
+      .map((item) => ({ commodity: item.commodity, quantity: Number(item.quantity) > 0 ? Number(item.quantity) : 1 }));
+  }
+} catch (_error) {
+  state.basketHasSavedList = false;
+}
 
 const $ = (id) => document.getElementById(id);
 const number = (value) => Number(value || 0).toLocaleString("en-IN");
@@ -686,7 +714,7 @@ async function refreshWeeklyBriefing() {
     renderDailyRates();
     state.dailyHistory = await request("/prices?source=observed&limit=20000").catch(() => []);
     renderDailyRates();
-    renderDailyRates();
+    refreshHouseholdBasketCatalog();
     lastBriefingLoadAt = Date.now();
     $("briefNotice").hidden = true;
     $("briefNotice").textContent = "";
@@ -823,6 +851,252 @@ $("priceSearch").addEventListener("input", (event) => {
   state.marketSearch = event.target.value || "";
   renderDailyRates();
 });
+
+
+// --- Household basket: observed national retail prices only ---
+function getHouseholdBasketCatalog() {
+  const latestByCommodity = new Map();
+  (state.dailyHistory || []).forEach((row) => {
+    if (row.is_simulated || row.geography !== "India" || row.price_type !== "retail") return;
+    if (row.source !== "DOCA_PRICE_MONITORING" || row.market_level !== "national_average") return;
+    const unit = String(row.base_unit || "").toLowerCase();
+    if (!BASKET_ALLOWED_UNITS.has(unit)) return;
+    const value = Number(row.price_value);
+    if (!Number.isFinite(value) || value <= 0) return;
+    const key = String(row.commodity || "").trim();
+    if (!key) return;
+    const date = String(row.observed_date || "").slice(0, 10);
+    const existing = latestByCommodity.get(key);
+    if (!existing || date > existing.observed_date) {
+      latestByCommodity.set(key, { ...row, commodity: key, observed_date: date, price_value: value, base_unit: unit });
+    }
+  });
+  return [...latestByCommodity.values()].sort((a, b) => a.commodity.localeCompare(b.commodity, "en-IN"));
+}
+
+function basketUnit(unit) {
+  return ({ kg: "kg", litre: "litre", dozen: "dozen" })[String(unit || "").toLowerCase()] || String(unit || "unit");
+}
+
+function basketQuantityStep(unit) {
+  return unit === "dozen" ? "0.5" : "0.25";
+}
+
+function persistHouseholdBasket() {
+  try {
+    localStorage.setItem(BASKET_STORAGE_KEY, JSON.stringify(state.basketItems));
+  } catch (_error) {
+    // The basket still works for the current page session when storage is unavailable.
+  }
+}
+
+function renderHouseholdBasket() {
+  const catalog = getHouseholdBasketCatalog();
+  const catalogByName = new Map(catalog.map((item) => [item.commodity, item]));
+  const lineByName = new Map((state.basketResult?.line_items || []).map((item) => [item.commodity, item]));
+  const selected = new Set(state.basketItems.map((item) => item.commodity));
+  const availableToAdd = catalog.filter((item) => !selected.has(item.commodity));
+  const select = $("basketItemSelect");
+  if (select) {
+    select.innerHTML = '<option value="">Choose a reported food item\u2026</option>' + availableToAdd
+      .map((item) => '<option value="' + escapeHtml(item.commodity) + '">' + escapeHtml(item.commodity) + ' \u00b7 \u20b9' + number(item.price_value) + ' / ' + escapeHtml(basketUnit(item.base_unit)) + '</option>')
+      .join("");
+    select.disabled = availableToAdd.length === 0;
+  }
+  if ($("addBasketItem")) $("addBasketItem").disabled = !availableToAdd.length;
+  if ($("calculateBasket")) $("calculateBasket").disabled = state.basketBusy || !state.basketItems.length;
+
+  const lines = $("basketLines");
+  if (!lines) return;
+  if (!state.basketItems.length) {
+    lines.innerHTML = '<div class="basket-empty">Your basket is empty. Add everyday items from the list above.</div>';
+    renderHouseholdBasketSummary();
+    return;
+  }
+  lines.innerHTML = state.basketItems.map((entry) => {
+    const item = catalogByName.get(entry.commodity);
+    const result = lineByName.get(entry.commodity);
+    const unit = item ? basketUnit(item.base_unit) : (result ? basketUnit(result.base_unit) : "unit");
+    const quantity = Number(entry.quantity || 1);
+    const currentPrice = result ? Number(result.current_unit_price) : item ? Number(item.price_value) : null;
+    const currentCost = result ? Number(result.current_cost) : Number.isFinite(currentPrice) ? currentPrice * quantity : null;
+    const reportDate = result?.current_observation_date || item?.observed_date || "";
+    let comparisonText = "Awaiting comparison";
+    let comparisonTone = "neutral";
+    if (result && result.difference != null) {
+      const difference = Number(result.difference);
+      comparisonText = (difference > 0 ? "+" : difference < 0 ? "\u2212" : "") + money(Math.abs(difference)) + " vs " + dateLabel(result.comparison_observation_date);
+      comparisonTone = difference > 0.005 ? "up" : difference < -0.005 ? "down" : "flat";
+    } else if (result) {
+      comparisonText = "No close earlier match";
+    }
+    return '<article class="basket-line">'
+      + '<div class="basket-product"><b>' + escapeHtml(entry.commodity) + '</b><small>'
+      + (currentPrice == null ? 'No recent national retail price' : money(currentPrice) + ' / ' + escapeHtml(unit) + ' \u00b7 Report ' + escapeHtml(dateLabel(reportDate)))
+      + '</small></div>'
+      + '<label class="basket-quantity">Quantity<input type="number" min="0.25" step="' + basketQuantityStep(unit) + '" value="' + escapeHtml(quantity) + '" data-basket-quantity="' + escapeHtml(entry.commodity) + '" aria-label="Quantity for ' + escapeHtml(entry.commodity) + '"><span>' + escapeHtml(unit) + '</span></label>'
+      + '<div class="basket-line-value"><b>' + (currentCost == null ? '\u2014' : money(currentCost)) + '</b><small class="' + comparisonTone + '">' + escapeHtml(comparisonText) + '</small></div>'
+      + '<button class="basket-remove" type="button" data-basket-remove="' + escapeHtml(entry.commodity) + '" aria-label="Remove ' + escapeHtml(entry.commodity) + '">&times;</button>'
+      + '</article>';
+  }).join("");
+  renderHouseholdBasketSummary();
+}
+
+function renderHouseholdBasketSummary() {
+  const result = state.basketResult;
+  const currentTotal = result?.status === "ok" ? Number(result.current_basket_cost) : null;
+  $("basketCurrentTotal").textContent = currentTotal == null ? "\u2014" : money(currentTotal);
+  $("basketComparedWith").textContent = result?.status === "ok"
+    ? "Compared with report around " + dateLabel(result.comparison_target_date)
+    : "India national retail averages \u00b7 latest available reports";
+  const change = $("basketChange");
+  const coverage = $("basketCoverage");
+  const impact = $("basketImpactList");
+  if (!result || result.status !== "ok") {
+    change.className = "basket-change";
+    change.textContent = result?.message || "Update your basket to compare reported prices.";
+    coverage.textContent = state.basketItems.length ? "Your quantities are saved in this browser." : "Add a few regular items to get started.";
+    impact.innerHTML = "";
+    return;
+  }
+  if (result.additional_cost == null) {
+    change.className = "basket-change neutral";
+    change.textContent = "No reliable period comparison yet";
+  } else {
+    const delta = Number(result.additional_cost);
+    const pct = result.additional_cost_pct == null ? "" : " (" + (Number(result.additional_cost_pct) > 0 ? "+" : "") + Number(result.additional_cost_pct).toFixed(2) + "%)";
+    change.className = "basket-change " + (delta > 0.005 ? "up" : delta < -0.005 ? "down" : "neutral");
+    change.textContent = (delta > 0.005 ? "\u2191 " : delta < -0.005 ? "\u2193 " : "") + (delta < 0 ? "\u2212" : delta > 0 ? "+" : "") + money(Math.abs(delta)) + pct + " on matched items";
+  }
+  const priced = Number(result.priced_items || 0);
+  const selected = Number(result.selected_items || state.basketItems.length);
+  const compared = Number(result.compared_items || 0);
+  if (result.comparison_complete) {
+    coverage.textContent = compared + " of " + selected + " selected items matched on date, source and unit.";
+  } else {
+    coverage.textContent = compared + " of " + selected + " selected items have a close earlier match. "
+      + (priced < selected ? (selected - priced) + " item(s) have no recent price." : "The change applies only to matched items.");
+  }
+  const drivers = (result.line_items || []).filter((item) => item.difference != null)
+    .sort((a, b) => Math.abs(Number(b.difference)) - Math.abs(Number(a.difference))).slice(0, 4);
+  if (drivers.length) {
+    const max = Math.max(...drivers.map((item) => Math.abs(Number(item.difference))), 0.01);
+    impact.innerHTML = '<div class="basket-impact-title">What moved your basket</div>' + drivers.map((item) => {
+      const difference = Number(item.difference);
+      const width = Math.max(3, Math.abs(difference) / max * 100);
+      const tone = difference > 0.005 ? "up" : difference < -0.005 ? "down" : "flat";
+      return '<div class="basket-impact-row"><div><span>' + escapeHtml(item.commodity) + '</span><b class="' + tone + '">' + (difference < 0 ? "\u2212" : difference > 0 ? "+" : "") + money(Math.abs(difference)) + '</b></div><span class="basket-impact-track"><i class="' + tone + '" style="width:' + width.toFixed(1) + '%"></i></span></div>';
+    }).join("");
+  } else {
+    impact.innerHTML = '<div class="basket-impact-title">What moved your basket</div><p class="basket-impact-empty">A like-for-like earlier observation is not available for this selection yet.</p>';
+  }
+  if (result.unavailable_items?.length) {
+    impact.innerHTML += '<details class="basket-unavailable"><summary>Items not fully comparable (' + result.unavailable_items.length + ')</summary><ul>'
+      + result.unavailable_items.map((item) => '<li><b>' + escapeHtml(item.commodity) + ':</b> ' + escapeHtml(item.reason) + '</li>').join("")
+      + '</ul></details>';
+  }
+}
+
+function refreshHouseholdBasketCatalog() {
+  const catalog = getHouseholdBasketCatalog();
+  if (!catalog.length) {
+    $("basketLines").innerHTML = '<div class="basket-empty">National retail items are still loading. Please try again after the price report is available.</div>';
+    return;
+  }
+  const available = new Set(catalog.map((item) => item.commodity));
+  if (!state.basketInitialized) {
+    if (!state.basketHasSavedList) {
+      state.basketItems = DEFAULT_BASKET_ITEMS.filter((item) => available.has(item.commodity)).map((item) => ({ ...item }));
+    }
+    state.basketInitialized = true;
+  }
+  state.basketItems = state.basketItems.filter((item) => available.has(item.commodity));
+  if (!state.basketItems.length && !state.basketHasSavedList) {
+    state.basketItems = DEFAULT_BASKET_ITEMS.filter((item) => available.has(item.commodity)).map((item) => ({ ...item }));
+  }
+  persistHouseholdBasket();
+  renderHouseholdBasket();
+  if (state.basketItems.length) calculateHouseholdBasket();
+}
+
+async function calculateHouseholdBasket() {
+  if (!state.basketItems.length || state.basketBusy || !state.api) return;
+  state.basketBusy = true;
+  $("calculateBasket").disabled = true;
+  $("calculateBasket").textContent = "Comparing reports\u2026";
+  $("basketCoverage").textContent = "Checking matching dates, units and source records\u2026";
+  try {
+    const quantities = Object.fromEntries(state.basketItems.map((item) => [item.commodity, Number(item.quantity)]));
+    state.basketResult = await request("/analytics/basket", {
+      method: "POST",
+      body: JSON.stringify({
+        quantities,
+        geography: "India",
+        source: "observed",
+        comparison_days: Number($("basketComparisonDays").value || 7),
+      }),
+    });
+  } catch (_error) {
+    state.basketResult = null;
+    $("basketCoverage").textContent = "The basket comparison service is temporarily unavailable. Your saved list is unchanged.";
+  } finally {
+    state.basketBusy = false;
+    $("calculateBasket").textContent = "Update basket";
+    renderHouseholdBasket();
+  }
+}
+
+function initHouseholdBasket() {
+  $("addBasketItem").addEventListener("click", () => {
+    const commodity = $("basketItemSelect").value;
+    if (!commodity || state.basketItems.some((item) => item.commodity === commodity)) return;
+    state.basketItems.push({ commodity, quantity: 1 });
+    persistHouseholdBasket();
+    renderHouseholdBasket();
+    calculateHouseholdBasket();
+  });
+  $("resetBasket").addEventListener("click", () => {
+    const available = new Set(getHouseholdBasketCatalog().map((item) => item.commodity));
+    state.basketItems = DEFAULT_BASKET_ITEMS.filter((item) => available.has(item.commodity)).map((item) => ({ ...item }));
+    state.basketResult = null;
+    persistHouseholdBasket();
+    renderHouseholdBasket();
+    calculateHouseholdBasket();
+  });
+  $("calculateBasket").addEventListener("click", calculateHouseholdBasket);
+  $("basketComparisonDays").addEventListener("change", () => {
+    state.basketResult = null;
+    renderHouseholdBasket();
+    calculateHouseholdBasket();
+  });
+  $("basketLines").addEventListener("change", (event) => {
+    const input = event.target.closest("[data-basket-quantity]");
+    if (!input) return;
+    const commodity = input.dataset.basketQuantity;
+    const quantity = Number(input.value);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      input.setCustomValidity("Enter a quantity greater than zero.");
+      input.reportValidity();
+      return;
+    }
+    input.setCustomValidity("");
+    const item = state.basketItems.find((entry) => entry.commodity === commodity);
+    if (item) item.quantity = quantity;
+    persistHouseholdBasket();
+    state.basketResult = null;
+    renderHouseholdBasket();
+    $("basketCoverage").textContent = "Quantity changed. Update the basket to recalculate the comparison.";
+  });
+  $("basketLines").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-basket-remove]");
+    if (!button) return;
+    state.basketItems = state.basketItems.filter((item) => item.commodity !== button.dataset.basketRemove);
+    state.basketResult = null;
+    persistHouseholdBasket();
+    renderHouseholdBasket();
+    if (state.basketItems.length) calculateHouseholdBasket();
+  });
+}
 
 
 // --- Consumer-facing protein prices, on-demand explanations and adaptive appearance ---
@@ -1201,4 +1475,5 @@ $("nonvegCity").addEventListener("change", (event) => {
 
 initTheme();
 initPriceAssistant();
+initHouseholdBasket();
 loadNonvegRates();

@@ -210,49 +210,144 @@ def household_basket_impact(
     source_mode: str = "observed",
     comparison_days: int = 30,
 ) -> dict[str, Any]:
+    """Price a user-defined basket without mixing stale or unlike observations.
+
+    Current totals include only items with a recent positive retail observation.
+    The period change includes only items with a sufficiently close historical
+    observation from the same source, market level and unit.
+    """
     frame = load_prices(source_mode=source_mode, geography=geography, price_type="retail")
     if frame.empty:
         return {"status": "no_data", "message": "No retail price observations are available for this geography and source filter."}
-    latest_date = frame["observed_date"].max()
-    current_cutoff = latest_date - pd.Timedelta(days=7)
-    prior_target = latest_date - pd.Timedelta(days=comparison_days)
-    result_rows = []
+
+    frame = frame.copy()
+    frame["observed_date"] = pd.to_datetime(frame["observed_date"], errors="coerce")
+    frame["price_value"] = pd.to_numeric(frame["price_value"], errors="coerce")
+    frame = frame.dropna(subset=["observed_date", "price_value"])
+    frame = frame[frame["price_value"] > 0]
+    if frame.empty:
+        return {"status": "no_data", "message": "The available retail observations did not contain valid positive prices."}
+
+    latest_dataset_date = frame["observed_date"].max()
+    target_date = latest_dataset_date - pd.Timedelta(comparison_days, unit="D")
+    max_current_age_days = 7
+    baseline_tolerance_days = max(3, min(7, round(comparison_days * 0.2)))
+    result_rows: list[dict[str, Any]] = []
+    unavailable: list[dict[str, str]] = []
     current_total = 0.0
-    prior_total = 0.0
-    missing: list[str] = []
-    for commodity, quantity in quantities.items():
-        subset = frame[frame["commodity"].str.casefold() == commodity.casefold()].sort_values("observed_date")
-        if subset.empty:
-            missing.append(commodity)
+    comparable_current_total = 0.0
+    comparison_total = 0.0
+    compared_count = 0
+
+    for commodity, raw_quantity in quantities.items():
+        label = str(commodity).strip()
+        try:
+            quantity = float(raw_quantity)
+        except (TypeError, ValueError):
+            quantity = 0.0
+        if not label or not np.isfinite(quantity) or quantity <= 0:
+            unavailable.append({"commodity": label or "Unknown item", "reason": "Enter a quantity greater than zero."})
             continue
-        current_rows = subset[subset["observed_date"] >= current_cutoff]
-        prior_rows = subset[subset["observed_date"] <= prior_target]
-        current_price = float(current_rows.iloc[-1]["price_value"] if not current_rows.empty else subset.iloc[-1]["price_value"])
-        prior_price = float(prior_rows.iloc[-1]["price_value"] if not prior_rows.empty else subset.iloc[0]["price_value"])
-        current_cost = current_price * float(quantity)
-        prior_cost = prior_price * float(quantity)
+
+        subset = frame[frame["commodity"].astype(str).str.casefold() == label.casefold()]
+        if subset.empty:
+            unavailable.append({"commodity": label, "reason": "No matching national retail observation is available."})
+            continue
+
+        subset = subset.sort_values("observed_date")
+        latest_row = subset.iloc[-1]
+        current_date = latest_row["observed_date"]
+        current_age_days = max(0, int((latest_dataset_date - current_date).days))
+        if current_age_days > max_current_age_days:
+            unavailable.append({
+                "commodity": label,
+                "reason": f"The latest observation is {current_age_days} days older than the newest report; it is not used in the current total.",
+            })
+            continue
+
+        base_unit = str(latest_row.get("base_unit") or "").strip()
+        series = subset[subset["base_unit"].astype(str) == base_unit]
+        source = latest_row.get("source")
+        if "source" in series.columns and source is not None:
+            series = series[series["source"] == source]
+        market_level = latest_row.get("market_level")
+        if "market_level" in series.columns and market_level is not None:
+            series = series[series["market_level"] == market_level]
+        series = series.sort_values("observed_date")
+        current = series.iloc[-1]
+        current_price = float(current["price_value"])
+        current_cost = current_price * quantity
         current_total += current_cost
-        prior_total += prior_cost
+
+        prior_target = current["observed_date"] - pd.Timedelta(comparison_days, unit="D")
+        prior_rows = series[series["observed_date"] <= prior_target]
+        prior = prior_rows.iloc[-1] if not prior_rows.empty else None
+        comparison_price = None
+        comparison_cost = None
+        comparison_date = None
+        difference = None
+        change_pct = None
+        if prior is not None:
+            baseline_gap_days = int((prior_target - prior["observed_date"]).days)
+            if 0 <= baseline_gap_days <= baseline_tolerance_days:
+                comparison_price = float(prior["price_value"])
+                comparison_cost = comparison_price * quantity
+                comparison_date = prior["observed_date"].date().isoformat()
+                difference = current_cost - comparison_cost
+                change_pct = ((current_price - comparison_price) / comparison_price * 100) if comparison_price else None
+                comparable_current_total += current_cost
+                comparison_total += comparison_cost
+                compared_count += 1
+
         result_rows.append({
-            "commodity": commodity, "quantity": float(quantity), "base_unit": str(subset.iloc[-1]["base_unit"]),
-            "current_unit_price": current_price, "comparison_unit_price": prior_price,
-            "current_observation_date": current_rows.iloc[-1]["observed_date"].date().isoformat() if not current_rows.empty else subset.iloc[-1]["observed_date"].date().isoformat(),
-            "comparison_observation_date": prior_rows.iloc[-1]["observed_date"].date().isoformat() if not prior_rows.empty else subset.iloc[0]["observed_date"].date().isoformat(),
-            "current_cost": current_cost, "comparison_cost": prior_cost,
-            "difference": current_cost - prior_cost,
+            "commodity": label,
+            "quantity": quantity,
+            "base_unit": base_unit,
+            "source": str(source or ""),
+            "market_level": str(market_level or ""),
+            "current_unit_price": current_price,
+            "comparison_unit_price": comparison_price,
+            "current_observation_date": current["observed_date"].date().isoformat(),
+            "comparison_observation_date": comparison_date,
+            "current_age_days": current_age_days,
+            "current_cost": current_cost,
+            "comparison_cost": comparison_cost,
+            "difference": difference,
+            "change_pct": change_pct,
         })
+        if comparison_price is None:
+            unavailable.append({"commodity": label, "reason": "A close matching observation from the comparison period is not available; this item is excluded from the change calculation."})
+
     if not result_rows:
-        return {"status": "no_data", "message": "None of the selected basket products have matching price observations."}
+        return {
+            "status": "no_data",
+            "message": "None of the selected basket products have a recent matching retail observation.",
+            "missing_commodities": [item["commodity"] for item in unavailable],
+            "unavailable_items": unavailable,
+        }
+
+    selected_count = len(quantities)
+    priced_count = len(result_rows)
+    delta = comparable_current_total - comparison_total if compared_count else None
+    delta_pct = (delta / comparison_total * 100) if compared_count and comparison_total else None
     return {
-        "status": "ok", "geography": geography,
-        "latest_observation_date": latest_date.date().isoformat(),
-        "comparison_target_date": prior_target.date().isoformat(),
+        "status": "ok",
+        "geography": geography,
+        "latest_observation_date": latest_dataset_date.date().isoformat(),
+        "comparison_target_date": target_date.date().isoformat(),
         "comparison_days": comparison_days,
-        "current_basket_cost": current_total,
-        "comparison_basket_cost": prior_total,
-        "additional_cost": current_total - prior_total,
-        "additional_cost_pct": ((current_total - prior_total) / prior_total * 100) if prior_total else 0.0,
+        "selected_items": selected_count,
+        "priced_items": priced_count,
+        "compared_items": compared_count,
+        "comparison_coverage_pct": round(compared_count / selected_count * 100, 1) if selected_count else 0.0,
+        "comparison_complete": compared_count == selected_count and not unavailable,
+        "current_basket_cost": round(current_total, 2),
+        "current_comparable_basket_cost": round(comparable_current_total, 2) if compared_count else None,
+        "comparison_basket_cost": round(comparison_total, 2) if compared_count else None,
+        "additional_cost": round(delta, 2) if delta is not None else None,
+        "additional_cost_pct": round(delta_pct, 2) if delta_pct is not None else None,
         "line_items": result_rows,
-        "missing_commodities": missing,
-        "caveat": "Illustrative basket from user-entered quantities; not a representative household CPI basket.",
+        "missing_commodities": [item["commodity"] for item in unavailable],
+        "unavailable_items": unavailable,
+        "caveat": "This uses India national reported retail averages and your entered quantities. It is an illustrative basket, not a representative household CPI basket or a local shop quotation. The change is calculated only for items with a close, like-for-like historical observation.",
     }

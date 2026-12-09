@@ -137,6 +137,52 @@
       </div>
       <p class="nonveg-footnote">Egg figures are suggested NECC-zone wholesale references. Broiler rates are for live birds, not dressed meat. Fish quotes depend on market, species and size. Always check the report date and compare like-for-like shop prices before buying.</p>
     </section>
+
+    <section id="householdBasket" class="basket-section" aria-labelledby="basket-title">
+      <div class="basket-section-head">
+        <div>
+          <span class="eyebrow">A PRACTICAL HOUSEHOLD TOOL</span>
+          <h2 id="basket-title">What does your weekly basket cost?</h2>
+          <p>Choose the food you normally buy, adjust the quantities and see how the same basket compares with an earlier national retail report.</p>
+        </div>
+        <span class="basket-scope">India &middot; national retail averages</span>
+      </div>
+      <div class="basket-layout">
+        <div class="basket-builder">
+          <div class="basket-builder-head">
+            <div><b>Your shopping list</b><small>Change quantities to match your household.</small></div>
+            <button id="resetBasket" class="basket-text-button" type="button">Reset sample</button>
+          </div>
+          <div class="basket-add-row">
+            <label class="sr-only" for="basketItemSelect">Add a food item</label>
+            <select id="basketItemSelect" aria-label="Choose an item to add" disabled><option value="">Loading reported items&hellip;</option></select>
+            <button id="addBasketItem" class="basket-add-button" type="button" disabled>&plus; Add item</button>
+          </div>
+          <div id="basketLines" class="basket-lines" aria-live="polite">
+            <div class="daily-loading">Loading available household items&hellip;</div>
+          </div>
+          <div class="basket-builder-foot">
+            <label for="basketComparisonDays">Compare against</label>
+            <select id="basketComparisonDays" aria-label="Choose comparison period">
+              <option value="7" selected>7 days earlier</option>
+              <option value="30">30 days earlier</option>
+            </select>
+            <button id="calculateBasket" class="button button-primary" type="button" disabled>Update basket</button>
+          </div>
+          <p class="basket-private-note">Your list stays in this browser. No account or precise location is required.</p>
+        </div>
+        <aside class="basket-summary" aria-live="polite">
+          <div class="basket-summary-top"><span>YOUR ESTIMATED BASKET</span><span>INDIA</span></div>
+          <div class="basket-total-label">Current selected basket</div>
+          <strong id="basketCurrentTotal" class="basket-current-total">&mdash;</strong>
+          <div id="basketComparedWith" class="basket-compared-with">Waiting for reported prices</div>
+          <div id="basketChange" class="basket-change">Add items to begin</div>
+          <div id="basketCoverage" class="basket-coverage">Only dated, comparable observations are included.</div>
+          <div id="basketImpactList" class="basket-impact-list"></div>
+        </aside>
+      </div>
+      <p class="basket-footnote">This basket uses national reported retail averages, not live quotes from shops. It is an illustration based on your quantities, not an official household inflation measure. Hyderabad chicken and mutton shop listings and market-specific fish quotes remain separate until comparable dated histories are available.</p>
+    </section>
     <details class="how-it-works">
       <summary>How RATEORA explains a price change</summary>
       <div class="how-copy">

@@ -15,7 +15,8 @@ RATEORA investigates the path from upstream market prices to retail prices and t
 - Validates mandatory fields, positive prices and observation dates; rejected records are written to a quality-issue table.
 - Calculates observed price trends and same-date retail/wholesale gaps only when product, geography, date, source and normalized units match.
 - Provides an exploratory asymmetric pass-through regression when at least 30 matched observations exist.
-- Calculates user-defined household-basket cost differences.
+- Provides a shopper-facing household basket builder with editable quantities, browser-local saved lists, and seven-/thirty-day cost comparisons using observed India retail prices only.
+- Excludes stale current prices and calculates period changes only across close historical observations from the same commodity, geography, source, market level and unit; unmatched items are called out instead of being silently estimated.
 - Generates rule-based alerts and investigation recommendations.
 - Opens with a shopper-first question box: people ask why a food price changed in ordinary language; charts, detailed rows and source operations are kept in an optional research view.
 - Builds a compact evidence packet from the selected price series, closely matched wholesale signals and exact-area mandi arrivals. The answer must say when the records are stale or insufficient.
