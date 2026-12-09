@@ -68,7 +68,18 @@ class CedaPortalSource:
     def _catalogues(
         self, state_name: str
     ) -> tuple[dict[str, int], dict[str, tuple[int, dict[int, str]]]]:
-        commodity_rows = self._data(self._get("agmarknet/commodities"), "commodities")
+        commodity_payload = self._get("agmarknet/commodities")
+        commodity_rows = self._data(commodity_payload, "commodities")
+        if not commodity_rows:
+            payload_keys = (
+                sorted(str(key) for key in commodity_payload.keys())
+                if isinstance(commodity_payload, dict)
+                else [type(commodity_payload).__name__]
+            )
+            raise ValueError(
+                "CEDA v1 commodity endpoint returned no catalogue rows "
+                f"(response fields: {payload_keys})."
+            )
 
         catalogue: dict[str, int] = {}
         for row in commodity_rows:
@@ -97,8 +108,12 @@ class CedaPortalSource:
                 )
 
         if not wanted:
+            available_names = sorted(catalogue.keys())[:30]
             raise ValueError(
-                "CEDA v1 commodity catalogue did not contain any configured commodities."
+                "CEDA v1 commodity catalogue has "
+                f"{len(catalogue)} named entries but none match the configured commodities "
+                f"{list(settings.ceda_commodities)}. "
+                f"Available names (first 30): {available_names}"
             )
 
         # CEDA's geography catalogue is scoped to a commodity. Requesting it
