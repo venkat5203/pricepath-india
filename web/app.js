@@ -517,13 +517,161 @@ window.addEventListener("resize", () => {
   }
 });
 
+async function buildClientBriefingFallback() {
+  const records = await request("/prices?source=observed&limit=20000");
+  if (!records.length) throw new Error("No observed prices are available.");
+
+  const timeOf = (value) => Date.parse(String(value).slice(0, 10) + "T00:00:00Z");
+  const asOf = records.reduce((latest, row) => Math.max(latest, timeOf(row.observed_date)), 0);
+  const cutoff = asOf - 2 * 86400000;
+  const groups = new Map();
+  records.forEach((row) => {
+    const key = [row.commodity, row.geography, row.price_type, row.base_unit, row.source, row.market_level].join("|");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  });
+
+  const current = [];
+  groups.forEach((rows) => {
+    rows.sort((a, b) => timeOf(a.observed_date) - timeOf(b.observed_date) || Number(a.id) - Number(b.id));
+    const latest = rows[rows.length - 1];
+    const latestTime = timeOf(latest.observed_date);
+    if (latestTime < cutoff) return;
+    const item = {
+      commodity: latest.commodity,
+      geography: latest.geography,
+      price_type: latest.price_type,
+      base_unit: latest.base_unit,
+      market_level: latest.market_level,
+      source: latest.source,
+      latest_date: latest.observed_date,
+      latest_price: Number(latest.price_value),
+      retrieved_at: latest.retrieved_at || "",
+      previous_date: null,
+      previous_price: null,
+      change_value: null,
+      change_pct: null,
+      comparison_days: null,
+      wholesale_comparison: null,
+      explanation: "",
+    };
+    const previous = rows.slice(0, -1).reverse().find((row) => timeOf(row.observed_date) < latestTime);
+    if (previous) {
+      const gap = Math.round((latestTime - timeOf(previous.observed_date)) / 86400000);
+      if (gap >= 5 && gap <= 9) {
+        const oldPrice = Number(previous.price_value);
+        const change = item.latest_price - oldPrice;
+        item.previous_date = previous.observed_date;
+        item.previous_price = oldPrice;
+        item.change_value = change;
+        item.change_pct = oldPrice ? change / oldPrice * 100 : null;
+        item.comparison_days = gap;
+      }
+    }
+    current.push(item);
+  });
+
+  const wholesale = current.filter((item) => item.price_type === "wholesale" && item.previous_date);
+  const retail = current.filter((item) => item.price_type === "retail");
+  retail.forEach((item) => {
+    const peer = wholesale.find((candidate) =>
+      candidate.commodity === item.commodity
+      && candidate.geography === item.geography
+      && candidate.base_unit === item.base_unit
+      && candidate.source === item.source
+      && candidate.previous_date === item.previous_date
+      && candidate.latest_date === item.latest_date
+    );
+    if (peer) {
+      item.wholesale_comparison = {
+        previous_price: peer.previous_price,
+        latest_price: peer.latest_price,
+        change_pct: peer.change_pct,
+        previous_date: peer.previous_date,
+        latest_date: peer.latest_date,
+      };
+    }
+    if (item.change_pct == null) {
+      item.explanation = "There is no matching report from about a week earlier, so a seven-day change cannot be calculated yet.";
+    } else if (!item.wholesale_comparison) {
+      const word = item.change_pct > 0 ? "rose" : item.change_pct < 0 ? "fell" : "was almost unchanged";
+      item.explanation = "The reported retail price " + word + " by " + Math.abs(item.change_pct).toFixed(1)
+        + "%. There is no matching wholesale report for the same dates, so the reason cannot be confirmed from these reports.";
+    } else {
+      const peerChange = Number(item.wholesale_comparison.change_pct || 0);
+      if (item.change_pct * peerChange > 0) {
+        item.explanation = "The matching wholesale price moved in the same direction ("
+          + formatPercent(peerChange) + "). That suggests the change is also visible earlier in the supply chain, but it does not prove the exact cause.";
+      } else {
+        item.explanation = "The retail price moved while the matching wholesale price moved the other way ("
+          + formatPercent(peerChange) + "). The available reports do not show a clear shared upstream reason.";
+      }
+    }
+  });
+
+  const compare = retail.filter((item) => item.change_pct != null);
+  const increased = compare.filter((item) => item.change_pct > 0.05);
+  const decreased = compare.filter((item) => item.change_pct < -0.05);
+  const flat = compare.filter((item) => Math.abs(item.change_pct) <= 0.05);
+  const wholesaleRows = current.filter((item) => item.price_type === "wholesale");
+  const up = increased.slice().sort((a, b) => b.change_pct - a.change_pct).slice(0, 5);
+  const down = decreased.slice().sort((a, b) => a.change_pct - b.change_pct).slice(0, 5);
+  const periodStart = compare.length ? compare.map((item) => item.previous_date).sort()[0] : null;
+  const periodEnd = compare.length ? compare.map((item) => item.latest_date).sort().slice(-1)[0] : new Date(asOf).toISOString().slice(0, 10);
+  const sourceLatest = new Map();
+  records.forEach((row) => {
+    const date = String(row.observed_date).slice(0, 10);
+    if (!sourceLatest.has(row.source) || date > sourceLatest.get(row.source)) sourceLatest.set(row.source, date);
+  });
+  const stale = Array.from(sourceLatest, ([source, latest]) => ({
+    source,
+    latest_observed_date: latest,
+    age_days: Math.round((asOf - timeOf(latest)) / 86400000),
+  })).filter((item) => item.age_days > 30);
+
+  const movementSize = (item) => item.change_pct == null ? -1 : Math.abs(item.change_pct);
+  retail.sort((a, b) => movementSize(b) - movementSize(a));
+  wholesaleRows.sort((a, b) => movementSize(b) - movementSize(a));
+  return {
+    status: "ok",
+    window_days: 7,
+    period_start: periodStart,
+    period_end: periodEnd,
+    as_of_date: new Date(asOf).toISOString().slice(0, 10),
+    generated_at: new Date().toISOString(),
+    summary: {
+      items_tracked: retail.length,
+      items_compared: compare.length,
+      increased: increased.length,
+      decreased: decreased.length,
+      little_changed: flat.length,
+      no_comparison: retail.length - compare.length,
+    },
+    story: "Across " + compare.length + " comparable food items, " + increased.length
+      + " became costlier, " + decreased.length + " became cheaper and " + flat.length
+      + " changed very little. Matching wholesale movements can be useful clues, but these reports do not prove the exact cause.",
+    ai_mode: "deterministic_fallback",
+    ai_available: false,
+    ai_fallback_reason: "The weekly analysis is using the existing price-data endpoint while the new briefing service deploys.",
+    retail_prices: retail,
+    wholesale_prices: wholesaleRows,
+    top_increases: up,
+    top_decreases: down,
+    stale_sources: stale,
+    data_note: "The nearest available earlier report is used for a seven-day comparison. Missing reports are not treated as zero change.",
+  };
+}
+
 (async () => {
   try {
     await config();
-    const [briefing, health] = await Promise.all([
-      request("/analytics/weekly-briefing?window_days=7"),
-      request("/health"),
-    ]);
+    const health = await request("/health");
+    let briefing;
+    try {
+      briefing = await request("/analytics/weekly-briefing?window_days=7");
+    } catch (briefingError) {
+      briefing = await buildClientBriefingFallback();
+    }
     renderWeeklyBriefing(briefing, health);
   } catch (error) {
     $("briefNotice").hidden = false;
