@@ -156,24 +156,25 @@ class CedaPortalSource:
         # states-and-districts catalogue; it is not commodity-scoped.
         geography_payload = self._get("agmarknet/geographies")
         geography_rows = self._data(geography_payload, "geographies")
-        state_row = next(
-            (
-                row for row in geography_rows
-                if str(row.get("state_name") or "").casefold() == state_name.casefold()
-            ),
-            None,
-        )
+        state_rows = [
+            row for row in geography_rows
+            if str(
+                row.get("census_state_name")
+                or row.get("state_name")
+                or row.get("state")
+                or ""
+            ).casefold() == state_name.casefold()
+        ]
         districts: dict[int, str] = {}
         state_id: int | None = None
-        if state_row:
-            raw_state_id = state_row.get("state_id")
-            if raw_state_id is not None:
+        for row in state_rows:
+            raw_state_id = row.get("census_state_id", row.get("state_id"))
+            raw_district_id = row.get("census_district_id", row.get("district_id"))
+            district_name = row.get("census_district_name", row.get("district_name"))
+            if raw_state_id is not None and state_id is None:
                 state_id = int(raw_state_id)
-            for district in state_row.get("districts") or []:
-                district_id = district.get("district_id")
-                district_name = district.get("district_name")
-                if district_id is not None and district_name:
-                    districts[int(district_id)] = str(district_name)
+            if raw_district_id is not None and district_name:
+                districts[int(raw_district_id)] = str(district_name)
 
         if state_id is None or not districts:
             preview = geography_rows[:5]
@@ -185,14 +186,20 @@ class CedaPortalSource:
                 ),
                 "row_fields": sorted(str(key) for key in preview[0].keys()) if preview else [],
                 "state_labels": [
-                    str(row.get("state_name") or row.get("state") or row.get("name") or "")
+                    str(
+                        row.get("census_state_name")
+                        or row.get("state_name")
+                        or row.get("state")
+                        or row.get("name")
+                        or ""
+                    )
                     for row in preview
                 ],
                 "sample": preview[:1],
             }
             raise ValueError(
                 f"CEDA v1 geography catalogue did not contain usable {state_name} "
-                f"records. Diagnostics: {diagnostics}"
+                f"district rows. Diagnostics: {diagnostics}"
             )
 
         geographies = {

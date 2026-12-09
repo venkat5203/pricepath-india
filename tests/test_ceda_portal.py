@@ -36,14 +36,20 @@ class FakeSession:
         if url.endswith("/agmarknet/geographies"):
             if params:
                 return FakeResponse({"geographies": []})
-            return FakeResponse({"output": {"geographies": [{
-                "state_id": 36,
-                "state_name": "Telangana",
-                "districts": [
-                    {"district_id": 601, "district_name": "Hyderabad"},
-                    {"district_id": 602, "district_name": "Rangareddy"},
-                ],
-            }]}})
+            return FakeResponse({"output": {"geographies": [
+                {
+                    "census_state_id": 36,
+                    "census_state_name": "Telangana",
+                    "census_district_id": 601,
+                    "census_district_name": "Hyderabad",
+                },
+                {
+                    "census_state_id": 36,
+                    "census_state_name": "Telangana",
+                    "census_district_id": 602,
+                    "census_district_name": "Rangareddy",
+                },
+            ]}})
         raise AssertionError(url)
 
     def post(self, url, json=None, timeout=None):
