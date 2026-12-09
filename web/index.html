@@ -3,178 +3,247 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#254d3c">
-<meta name="description" content="Ask why food prices changed. PRICEPATH India checks market evidence and explains it in plain language.">
-<title>PRICEPATH India — Food prices, explained</title>
+<meta name="theme-color" content="#213d31">
+<meta name="description" content="A simple weekly view of India's food prices, the biggest changes and what the evidence suggests.">
+<title>PRICEPATH India — Weekly food-price brief</title>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <div class="shell">
-  <aside class="sidebar">
-    <a class="brand" href="/" aria-label="PRICEPATH India home">
-      <span class="brand-mark">P<span>.</span></span>
-      <span><b>PRICEPATH</b><small>INDIA · MARKET RESEARCH</small></span>
-    </a>
-    <div class="side-label">YOUR WORKSPACE</div>
-    <nav aria-label="Main navigation">
-      <a class="nav-link active" href="#overview"><span>01</span> Overview</a>
-      <a class="nav-link" href="#explorer"><span>02</span> Price explorer</a>
-      <a class="nav-link" href="#transmission"><span>03</span> Price gaps</a>
-      <a class="nav-link" href="#coverage"><span>04</span> Sources & quality</a>
-    </nav>
-    <div class="sidebar-note">
-      <span class="live-dot"></span>
-      <div><b>Evidence before inference</b><small>Observed prices are kept separate from test data. Every source keeps its own reporting date.</small></div>
-    </div>
-    <div class="side-foot">RESEARCH BUILD · 0.6</div>
-  </aside>
-
   <main class="main">
     <header class="simple-header">
       <a class="simple-brand" href="/" aria-label="PRICEPATH India home">
         <span class="simple-mark">P<span>.</span></span>
         <span><b>PRICEPATH</b><small>INDIA</small></span>
       </a>
-      <span class="simple-tagline">Understand food prices. Without the jargon.</span>
-    </header>
-
-    <section class="ask-hero" aria-labelledby="ask-title">
-      <div class="eyebrow">YOUR EVERYDAY PRICE GUIDE</div>
-      <h1 id="ask-title">Why did the price <em>change?</em></h1>
-      <p>Ask in your own words. PRICEPATH checks the available market evidence and explains what it can — and cannot — confirm.</p>
-      <form id="questionForm" class="question-form">
-        <label class="sr-only" for="questionInput">Ask a question about food prices</label>
-        <textarea id="questionInput" maxlength="280" rows="2" placeholder="Why did onion prices change in India?" required></textarea>
-        <div class="question-controls">
-          <label for="questionLocation">Area</label>
-          <select id="questionLocation" aria-label="Choose an area">
-            <option value="">Choose area</option>
-          </select>
-          <button id="askButton" class="button button-primary" type="submit">Explain this price</button>
-        </div>
-      </form>
-      <div class="quick-questions" aria-label="Example questions">
-        <span>Try asking</span>
-        <button type="button" data-question="Why are onion prices increasing?">Why are onions expensive?</button>
-        <button type="button" data-question="Are tomato prices going up?">What about tomatoes?</button>
-        <button type="button" data-question="Why did rice prices change?">Why did rice prices change?</button>
-      </div>
-    </section>
-
-    <section id="answerPanel" class="answer-panel" hidden aria-live="polite" aria-labelledby="answerTitle">
-      <div class="answer-topline">
-        <span id="answerType" class="answer-type">PRICEPATH EXPLANATION</span>
-        <span id="answerFreshness" class="answer-freshness"></span>
-      </div>
-      <h2 id="answerTitle">Here is what the evidence says</h2>
-      <p id="answerText" class="answer-copy"></p>
-      <div id="answerFacts" class="answer-facts"></div>
-      <details class="evidence-details">
-        <summary>How do we know?</summary>
-        <div id="answerSources" class="answer-sources"></div>
-      </details>
-      <div class="answer-disclaimer">PRICEPATH separates facts from possible explanations. A price changing at the same time as another measure does not, by itself, prove one caused the other.</div>
-    </section>
-
-    <div id="askNotice" class="ask-notice" hidden role="status" aria-live="polite"></div>
-
-    <details class="research-view" id="researchView">
-      <summary>Research view <span>Charts, detailed records and source checks for analysts</span></summary>
-<header class="topbar">
-      <div class="hero-copy">
-        <div class="eyebrow">INDIA · ESSENTIAL COMMODITIES</div>
-        <h1>Follow the price.<br><em>Understand the market.</em></h1>
-        <p>See what households pay, what wholesale reports show, and what reaches mandis — without confusing one market level for another.</p>
-      </div>
-      <div class="top-actions">
-        <div class="api-status-wrap">
-          <span id="apiState" class="status-pill pending"><i></i> Connecting to data</span>
-          <small>Database connection status</small>
-        </div>
-        <button id="syncBtn" class="button button-primary" title="Ask each connected public source for its latest available report. This is not a tick-by-tick live feed.">
-          <span class="button-icon">↻</span> Check public sources
-        </button>
+      <div class="header-right">
+        <span class="simple-tagline">Your weekly food-price briefing</span>
+        <span id="briefUpdated" class="header-updated">Loading latest report…</span>
       </div>
     </header>
 
-    <section id="overview" class="section">
-      <div class="section-head">
-        <div><div class="eyebrow">THE MARKET AT A GLANCE</div><h2>What is in the database</h2></div>
-        <span id="asOf" class="muted">Loading latest source checks…</span>
-      </div>
-      <div class="metric-grid">
-        <article class="metric-card metric-green"><span class="metric-label">Observed price records</span><strong id="mObservations">—</strong><small>Public source records · not estimates</small></article>
-        <article class="metric-card metric-gold"><span class="metric-label">Mandi arrival records</span><strong id="mArrivals">—</strong><small>Reported quantities · source units retained</small></article>
-        <article class="metric-card metric-rust"><span class="metric-label">Open review flags</span><strong id="mAlerts">—</strong><small>Rule-based signals for investigation</small></article>
-        <article class="metric-card metric-plum"><span class="metric-label">Data-quality issues</span><strong id="mQuality">—</strong><small>Unresolved source or validation checks</small></article>
-      </div>
-      <div id="notice" class="notice" hidden role="status" aria-live="polite"></div>
-    </section>
-
-    <section class="section reading-section" aria-labelledby="reading-title">
-      <div class="section-head"><div><div class="eyebrow">A QUICK GUIDE</div><h2 id="reading-title">Three numbers. Three different markets.</h2></div></div>
-      <div class="reading-grid">
-        <article class="reading-card retail-card"><span class="reading-kicker">01 · HOUSEHOLD</span><h3>Retail price</h3><p>The reported consumer-facing price. PRICEPATH currently receives national DoCA snapshots, not the bill from every shop.</p><span class="reading-source">Source · Department of Consumer Affairs</span></article>
-        <article class="reading-card wholesale-card"><span class="reading-kicker">02 · SUPPLY CHAIN</span><h3>Wholesale price</h3><p>A national wholesale reference. It is not automatically the purchase cost paid by a particular retailer.</p><span class="reading-source">Source · Department of Consumer Affairs</span></article>
-        <article class="reading-card mandi-card"><span class="reading-kicker">03 · UPSTREAM MARKET</span><h3>Mandi price & arrivals</h3><p>District or market-level modal prices and reported arrivals from regulated agricultural markets. These are upstream observations, not shop-level retail prices.</p><span class="reading-source">Source · AGMARKNET / CEDA</span></article>
-      </div>
-      <p class="plain-explainer">A source check asks a publisher for the latest report it makes available. It does not make the source update more frequently. Each chart and table therefore shows the date of the observation, separately from when PRICEPATH retrieved it.</p>
-    </section>
-
-    <section id="syncPanel" class="section sync-panel" hidden aria-live="polite">
-      <div class="section-head"><div><div class="eyebrow">SOURCE CHECK IN PROGRESS</div><h2 id="syncHeading">Checking public reports</h2></div><span id="syncCount" class="sync-count">0 of 4 complete</span></div>
-      <p id="syncSummary" class="sync-summary">Each publisher is checked independently. You can continue exploring while the checks run.</p>
-      <div class="progress-track"><span id="syncBar"></span></div>
-      <div id="syncSources" class="sync-sources"></div>
-    </section>
-
-    <section id="explorer" class="section">
-      <div class="section-head explorer-head">
-        <div><div class="eyebrow">OBSERVED PUBLIC DATA</div><h2>Price explorer</h2><p class="section-intro">Choose a commodity to compare the reported series. Lines remain separate when their market level or geography differs.</p></div>
-        <div class="controls">
-          <label for="sourceMode">Show</label>
-          <select id="sourceMode"><option value="observed">Observed data</option><option value="all">All records</option><option value="simulated">Simulated tests only</option></select>
-          <label for="commoditySelect">Commodity</label>
-          <select id="commoditySelect"><option value="">Loading…</option></select>
-          <label for="unitSelect">Unit</label>
-          <select id="unitSelect"><option value="">Loading…</option></select>
+    <section class="brief-hero" aria-labelledby="brief-title">
+      <div class="brief-kicker"><span class="brief-kicker-dot"></span> THE INDIA MARKET BRIEF</div>
+      <div class="brief-hero-row">
+        <div>
+          <h1 id="brief-title">Food prices,<br><em>without the guesswork.</em></h1>
+          <p>See what became costlier, what got cheaper, and what the latest market reports can tell us about why.</p>
+        </div>
+        <div class="brief-date-card">
+          <span>SEVEN-DAY REVIEW</span>
+          <strong id="briefDateRange">—</strong>
+          <small id="briefReportDate">Waiting for reports</small>
         </div>
       </div>
-      <div class="chart-explainer" id="chartContext"><b>How to read this chart</b><span>Each line is a separate source and geography. A gap means that source did not report an observation for that date; PRICEPATH does not fill missing days.</span></div>
-      <article class="panel chart-panel">
-        <div class="panel-head"><div><b id="chartTitle">Commodity price movement</b><small id="chartMeta">Waiting for the selected series</small></div><div id="legend" class="legend"></div></div>
-        <div class="chart-wrap"><canvas id="priceChart" height="300" aria-label="Price trend chart"></canvas></div>
-        <div class="chart-foot"><span>The chart keeps different units on separate axes/views. The table below shows exact observation dates, values and publishers.</span><span id="chartCount">—</span></div>
-      </article>
-      <article class="panel table-panel">
-        <div class="panel-head"><div><b>Latest reported observations</b><small>Observation date is when the market figure applies. Retrieved date is when PRICEPATH fetched it.</small></div></div>
-        <div class="table-scroll"><table><thead><tr><th>Observation date</th><th>Commodity</th><th>Market / geography</th><th>Market level</th><th>Price</th><th>Publisher</th><th>Record type</th></tr></thead><tbody id="priceRows"><tr><td colspan="7" class="empty">Waiting for data</td></tr></tbody></table></div>
-      </article>
+      <div class="brief-subline">
+        <span id="briefAiPill" class="ai-pill"><i></i> Preparing your market brief</span>
+        <span class="brief-geography">India · National reported averages</span>
+        <a href="#allPrices">Explore all prices <span aria-hidden="true">↓</span></a>
+      </div>
     </section>
 
-    <section id="transmission" class="section">
-      <div class="section-head"><div><div class="eyebrow">COMPARE ONLY WHAT MATCHES</div><h2>Price gaps & model readiness</h2><p class="section-intro">A gap is shown only when commodity, geography, date, source and normalized unit match exactly.</p></div></div>
-      <div class="two-col">
-        <article class="panel"><div class="panel-head"><div><b>Retail versus wholesale</b><small>Observed same-date pairs only</small></div></div><div id="spreadList" class="spread-list"><div class="empty">Loading matched series…</div></div></article>
-        <article class="panel"><div class="panel-head"><div><b>Can this series be modelled?</b><small>At least 30 valid matched observations are required for the exploratory model.</small></div></div><div id="matchability" class="match-list"><div class="empty">Loading matchability checks…</div></div></article>
+    <div id="briefNotice" class="brief-notice" hidden role="status" aria-live="polite"></div>
+
+    <section class="week-at-glance" aria-label="This week's price summary">
+      <div class="glance-heading">
+        <div><span class="eyebrow">THE WEEK AT A GLANCE</span><h2>What moved this week</h2></div>
+        <span id="briefComparisonNote" class="glance-period">Compared with the previous report</span>
       </div>
-      <p class="guardrail">A retail–wholesale gap is not retailer profit. It can include transport, storage, wastage, tax, quality, handling and timing. A statistical relationship is not proof that one market price caused another.</p>
+      <div class="glance-grid">
+        <article class="glance-card glance-total">
+          <span class="glance-label">Food items tracked</span>
+          <strong id="statTracked">—</strong>
+          <small>Latest national retail prices</small>
+        </article>
+        <article class="glance-card glance-up">
+          <span class="glance-symbol">↗</span>
+          <span class="glance-label">Became costlier</span>
+          <strong id="statUp">—</strong>
+          <small>Compared with last week's report</small>
+        </article>
+        <article class="glance-card glance-down">
+          <span class="glance-symbol">↘</span>
+          <span class="glance-label">Became cheaper</span>
+          <strong id="statDown">—</strong>
+          <small>Compared with last week's report</small>
+        </article>
+        <article class="glance-card glance-neutral">
+          <span class="glance-symbol">–</span>
+          <span class="glance-label">No clear change</span>
+          <strong id="statFlat">—</strong>
+          <small>Price moved very little</small>
+        </article>
+      </div>
     </section>
 
-    <section id="coverage" class="section">
-      <div class="section-head"><div><div class="eyebrow">PROVENANCE & RELIABILITY</div><h2>Where the data comes from</h2><p class="section-intro">The age of an observation and the time it was downloaded answer two different questions. Both are shown here.</p></div></div>
-      <div class="two-col">
-        <article class="panel"><div class="panel-head"><div><b>Source coverage & freshness</b><small>Latest published observation versus last retrieval</small></div></div><div id="coverageList" class="coverage-list"><div class="empty">Loading coverage…</div></div></article>
-        <article class="panel"><div class="panel-head"><div><b>Recent source activity</b><small>What was checked, when it finished and how many rows were saved</small></div></div><div id="runList" class="run-list"><div class="empty">Loading source runs…</div></div></article>
+    <section class="weekly-story" aria-labelledby="story-title">
+      <div class="story-side">
+        <span class="story-eyebrow">THE BIG PICTURE</span>
+        <span class="story-orbit" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="story-side-note">A plain-English read of the latest reports</span>
       </div>
-      <div class="source-note"><b>Important:</b> PRICEPATH does not call a six-hour polling schedule “live prices”. DoCA publishes its own daily snapshots; CEDA describes Agri Market Data as monthly updated. Older archive records may be stale. The exact observation date is the reference point for every interpretation.</div>
+      <div class="story-main">
+        <h2 id="story-title">Reading this week's market…</h2>
+        <p id="storyText">PRICEPATH is comparing the latest reported prices with the report from around seven days earlier.</p>
+        <div class="story-foot">
+          <span id="storyCoverage">Checking comparable items</span>
+          <span id="storyAiLabel">Evidence check</span>
+        </div>
+      </div>
     </section>
+
+    <section class="movers-section" aria-label="Biggest weekly price changes">
+      <div class="section-heading">
+        <div><span class="eyebrow">THE BIGGEST MOVEMENTS</span><h2>What changed the most?</h2></div>
+        <span class="section-caption">Ranked by percentage change</span>
+      </div>
+      <div class="movers-grid">
+        <section class="movers-panel movers-rising">
+          <div class="movers-panel-head">
+            <div class="movers-icon">↗</div>
+            <div><h3>Biggest increases</h3><p>Items that became costlier</p></div>
+            <span class="movers-count" id="increaseCount">—</span>
+          </div>
+          <div id="topIncreases" class="mover-list"><div class="loading-line">Preparing price movements…</div></div>
+        </section>
+        <section class="movers-panel movers-falling">
+          <div class="movers-panel-head">
+            <div class="movers-icon">↘</div>
+            <div><h3>Biggest decreases</h3><p>Items that became cheaper</p></div>
+            <span class="movers-count" id="decreaseCount">—</span>
+          </div>
+          <div id="topDecreases" class="mover-list"><div class="loading-line">Preparing price movements…</div></div>
+        </section>
+      </div>
+      <p class="interpretation-note"><b>How to read the explanations:</b> PRICEPATH checks whether the matching wholesale report moved in the same direction. That can be a useful clue about wider price pressure, but it cannot prove the exact cause by itself.</p>
+    </section>
+
+    <section id="allPrices" class="all-prices-section">
+      <div class="section-heading">
+        <div><span class="eyebrow">EVERY ITEM, ONE PLACE</span><h2>All reported prices</h2><p class="section-intro">The latest available price and its change against the report from around seven days earlier.</p></div>
+        <span id="priceCount" class="section-caption">— items</span>
+      </div>
+      <div class="price-toolbar">
+        <div class="price-tabs" role="group" aria-label="Choose market level">
+          <button id="retailTab" class="price-tab active" type="button" aria-pressed="true">Retail prices</button>
+          <button id="wholesaleTab" class="price-tab" type="button" aria-pressed="false">Wholesale reference</button>
+        </div>
+        <label class="search-wrap"><span class="sr-only">Search items</span><span aria-hidden="true">⌕</span><input id="priceSearch" type="search" placeholder="Find rice, onion, oil…"></label>
+      </div>
+      <div class="price-table-wrap">
+        <table class="public-price-table">
+          <thead><tr><th>Food item</th><th>Latest price</th><th>7-day change</th><th>What the reports suggest</th><th>Report date</th></tr></thead>
+          <tbody id="priceRows"><tr><td colspan="5" class="empty">Loading prices…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="table-footnote">A missing comparison means the earlier report was not available. It does not mean the price stayed the same. Prices shown here are national averages, not a quote from your local shop.</p>
+      <div id="staleSourceNote" class="stale-source-note" hidden></div>
+    </section>
+
+    <details class="how-it-works">
+      <summary>How PRICEPATH explains a price change</summary>
+      <div class="how-copy">
+        <p>First, it compares the same food item, market level, unit and reporting dates. Then it checks whether a matching wholesale price moved too. AI turns those facts into a short explanation in everyday language.</p>
+        <p>It will not invent a shortage, bad weather, transport problem or policy change when the data does not show one. When the evidence is incomplete, PRICEPATH says the reason is not confirmed.</p>
       </div>
     </details>
 
-    <footer>
-      <div><b>PRICEPATH India</b> · Independent market research · Public-source cadence is not tick-by-tick.</div>
-      <div class="footer-links"><a href="/docs" target="_blank" rel="noreferrer">API documentation</a><a href="https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx" target="_blank" rel="noreferrer">DoCA retail source</a><a href="https://agmarknet.gov.in/" target="_blank" rel="noreferrer">AGMARKNET portal</a><a href="https://ceda.ashoka.edu.in/api-terms-conditions/" target="_blank" rel="noreferrer">CEDA data terms</a></div>
+    <details class="research-view" id="researchView">
+      <summary>Research view <span>Detailed charts, source records and quality checks</span></summary>
+      <header class="topbar">
+        <div class="hero-copy">
+          <div class="eyebrow">INDIA · ESSENTIAL COMMODITIES</div>
+          <h1>Follow the price.<br><em>Understand the market.</em></h1>
+          <p>Technical tools for inspecting raw observations, market arrivals, source freshness and matched price series.</p>
+        </div>
+        <div class="top-actions">
+          <div class="api-status-wrap">
+            <span id="apiState" class="status-pill pending"><i></i> Connecting to data</span>
+            <small>Database connection status</small>
+          </div>
+          <button id="syncBtn" class="button button-primary" title="Ask each connected public source for its latest available report. This is not a tick-by-tick live feed.">
+            <span class="button-icon">↻</span> Check public sources
+          </button>
+        </div>
+      </header>
+
+      <section id="overview" class="section">
+        <div class="section-head">
+          <div><div class="eyebrow">THE MARKET AT A GLANCE</div><h2>What is in the database</h2></div>
+          <span id="asOf" class="muted">Loading latest source checks…</span>
+        </div>
+        <div class="metric-grid">
+          <article class="metric-card metric-green"><span class="metric-label">Observed price records</span><strong id="mObservations">—</strong><small>Public source records · not estimates</small></article>
+          <article class="metric-card metric-gold"><span class="metric-label">Mandi arrival records</span><strong id="mArrivals">—</strong><small>Reported quantities · source units retained</small></article>
+          <article class="metric-card metric-rust"><span class="metric-label">Open review flags</span><strong id="mAlerts">—</strong><small>Rule-based signals for investigation</small></article>
+          <article class="metric-card metric-plum"><span class="metric-label">Data-quality issues</span><strong id="mQuality">—</strong><small>Unresolved source or validation checks</small></article>
+        </div>
+        <div id="notice" class="notice" hidden role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="section reading-section" aria-labelledby="reading-title">
+        <div class="section-head"><div><div class="eyebrow">A QUICK GUIDE</div><h2 id="reading-title">Three numbers. Three different markets.</h2></div></div>
+        <div class="reading-grid">
+          <article class="reading-card retail-card"><span class="reading-kicker">01 · HOUSEHOLD</span><h3>Retail price</h3><p>The reported consumer-facing price. PRICEPATH currently receives national DoCA snapshots, not the bill from every shop.</p><span class="reading-source">Source · Department of Consumer Affairs</span></article>
+          <article class="reading-card wholesale-card"><span class="reading-kicker">02 · SUPPLY CHAIN</span><h3>Wholesale price</h3><p>A national wholesale reference. It is not automatically the purchase cost paid by a particular retailer.</p><span class="reading-source">Source · Department of Consumer Affairs</span></article>
+          <article class="reading-card mandi-card"><span class="reading-kicker">03 · UPSTREAM MARKET</span><h3>Mandi price & arrivals</h3><p>District or market-level modal prices and reported arrivals from regulated agricultural markets. These are upstream observations, not shop-level retail prices.</p><span class="reading-source">Source · AGMARKNET / CEDA</span></article>
+        </div>
+        <p class="plain-explainer">A source check asks a publisher for its latest available report. It does not make the source update more frequently. Each chart and table shows the date of the observation, separately from when PRICEPATH retrieved it.</p>
+      </section>
+
+      <section id="syncPanel" class="section sync-panel" hidden aria-live="polite">
+        <div class="section-head"><div><div class="eyebrow">SOURCE CHECK IN PROGRESS</div><h2 id="syncHeading">Checking public reports</h2></div><span id="syncCount" class="sync-count">0 of 4 complete</span></div>
+        <p id="syncSummary" class="sync-summary">Each publisher is checked independently. You can continue exploring while the checks run.</p>
+        <div class="progress-track"><span id="syncBar"></span></div>
+        <div id="syncSources" class="sync-sources"></div>
+      </section>
+
+      <section id="explorer" class="section">
+        <div class="section-head explorer-head">
+          <div><div class="eyebrow">OBSERVED PUBLIC DATA</div><h2>Price explorer</h2><p class="section-intro">Choose a commodity to compare the reported series. Lines remain separate when their market level or geography differs.</p></div>
+          <div class="controls">
+            <label for="sourceMode">Show</label>
+            <select id="sourceMode"><option value="observed">Observed data</option><option value="all">All records</option><option value="simulated">Simulated tests only</option></select>
+            <label for="commoditySelect">Commodity</label>
+            <select id="commoditySelect"><option value="">Loading…</option></select>
+            <label for="unitSelect">Unit</label>
+            <select id="unitSelect"><option value="">Loading…</option></select>
+          </div>
+        </div>
+        <div class="chart-explainer" id="chartContext"><b>How to read this chart</b><span>Each line is a separate source and geography. A gap means that source did not report an observation for that date; PRICEPATH does not fill missing days.</span></div>
+        <article class="panel chart-panel">
+          <div class="panel-head"><div><b id="chartTitle">Commodity price movement</b><small id="chartMeta">Waiting for the selected series</small></div><div id="legend" class="legend"></div></div>
+          <div class="chart-wrap"><canvas id="priceChart" height="300" aria-label="Price trend chart"></canvas></div>
+          <div class="chart-foot"><span>The chart keeps different units on separate views. The table below shows exact observation dates, values and publishers.</span><span id="chartCount">—</span></div>
+        </article>
+        <article class="panel table-panel">
+          <div class="panel-head"><div><b>Latest reported observations</b><small>Observation date is when the market figure applies. Retrieved date is when PRICEPATH fetched it.</small></div></div>
+          <div class="table-scroll"><table><thead><tr><th>Observation date</th><th>Commodity</th><th>Market / geography</th><th>Market level</th><th>Price</th><th>Publisher</th><th>Record type</th></tr></thead><tbody id="researchPriceRows"><tr><td colspan="7" class="empty">Waiting for data</td></tr></tbody></table></div>
+        </article>
+      </section>
+
+      <section id="transmission" class="section">
+        <div class="section-head"><div><div class="eyebrow">COMPARE ONLY WHAT MATCHES</div><h2>Price gaps & model readiness</h2><p class="section-intro">A gap is shown only when commodity, geography, date, source and normalized unit match exactly.</p></div></div>
+        <div class="two-col">
+          <article class="panel"><div class="panel-head"><div><b>Retail versus wholesale</b><small>Observed same-date pairs only</small></div></div><div id="spreadList" class="spread-list"><div class="empty">Loading matched series…</div></div></article>
+          <article class="panel"><div class="panel-head"><div><b>Can this series be modelled?</b><small>At least 30 valid matched observations are required for exploratory analysis.</small></div></div><div id="matchability" class="match-list"><div class="empty">Loading matchability checks…</div></div></article>
+        </div>
+        <p class="guardrail">A retail–wholesale gap is not retailer profit. It can include transport, storage, wastage, tax, quality, handling and timing. A statistical relationship is not proof that one market price caused another.</p>
+      </section>
+
+      <section id="coverage" class="section">
+        <div class="section-head"><div><div class="eyebrow">PROVENANCE & RELIABILITY</div><h2>Where the data comes from</h2><p class="section-intro">The age of an observation and the time it was downloaded answer two different questions. Both are shown here.</p></div></div>
+        <div class="two-col">
+          <article class="panel"><div class="panel-head"><div><b>Source coverage & freshness</b><small>Latest published observation versus last retrieval</small></div></div><div id="coverageList" class="coverage-list"><div class="empty">Loading coverage…</div></div></article>
+          <article class="panel"><div class="panel-head"><div><b>Recent source activity</b><small>What was checked, when it finished and how many rows were saved</small></div></div><div id="runList" class="run-list"><div class="empty">Loading source runs…</div></div></article>
+        </div>
+        <div class="source-note"><b>Important:</b> PRICEPATH does not call a six-hour polling schedule “live prices”. DoCA publishes its own daily snapshots; CEDA describes Agri Market Data as monthly updated. Older archive records may be stale. The exact observation date is the reference point for every interpretation.</div>
+      </section>
+    </details>
+
+    <footer class="public-footer">
+      <div><b>PRICEPATH India</b> <span>Independent market research · Public prices are published on their own schedules.</span></div>
+      <div class="footer-links"><a href="/docs" target="_blank" rel="noreferrer">API documentation</a><a href="https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx" target="_blank" rel="noreferrer">DoCA source</a><a href="https://agmarknet.gov.in/" target="_blank" rel="noreferrer">AGMARKNET</a><a href="https://ceda.ashoka.edu.in/api-terms-conditions/" target="_blank" rel="noreferrer">CEDA terms</a></div>
       <div class="ceda-attribution">CEDA Agri Market Data used for non-commercial research, with attribution. <img src="/assets/ceda-logo.svg" alt="Centre for Economic Data and Analysis logo"></div>
     </footer>
   </main>

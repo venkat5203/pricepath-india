@@ -7,6 +7,9 @@ const state = {
   filters: { commodities: [], geographies: [] },
   activeSync: null,
   researchLoaded: false,
+  briefing: null,
+  marketView: "retail",
+  marketSearch: "",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -230,7 +233,7 @@ function draw(rows) {
 }
 
 function renderRows(rows) {
-  $("priceRows").innerHTML = rows.slice(0, 30).map((row) => {
+  $("researchPriceRows").innerHTML = rows.slice(0, 30).map((row) => {
     const mode = row.is_simulated ? "SIMULATED" : "OBSERVED";
     return "<tr>"
       + "<td>" + escapeHtml(dateLabel(row.observed_date)) + "</td>"
@@ -471,7 +474,6 @@ async function refresh() {
       request("/sources/runs?limit=20"),
     ]);
     state.filters = filters;
-    populateQuestionFilters(filters);
     metrics(health, stats, alerts);
     state.researchLoaded = true;
     spreads(spreadRows);
@@ -518,13 +520,15 @@ window.addEventListener("resize", () => {
 (async () => {
   try {
     await config();
-    // The consumer homepage only loads the commodity and area names it needs.
-    // Charts, source runs and data-quality reports load only when Research view opens.
-    const filters = await request("/filters");
-    state.filters = filters;
-    populateQuestionFilters(filters);
+    const [briefing, health] = await Promise.all([
+      request("/analytics/weekly-briefing?window_days=7"),
+      request("/health"),
+    ]);
+    renderWeeklyBriefing(briefing, health);
   } catch (error) {
-    showAskNotice("PRICEPATH could not connect to its price data service. Please try again later.");
+    $("briefNotice").hidden = false;
+    $("briefNotice").textContent = "PRICEPATH could not load the latest market report. Please refresh in a moment.";
+    $("briefNotice").classList.add("warning");
   }
 })();
 
@@ -534,235 +538,181 @@ $("researchView").addEventListener("toggle", () => {
   }
 });
 
-// Shopper-first PRICEPATH question flow
-function populateQuestionFilters(filters) {
-  const select = $("questionLocation");
-  if (!select) return;
-  const current = select.value;
-  const geographies = (filters.geographies || []).filter((name) => !/^SIMULATED\b/i.test(name));
-  select.innerHTML = '<option value="">Best available area</option>' + geographies.map((name) =>
-    '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>"
-  ).join("");
-  if (current && geographies.includes(current)) {
-    select.value = current;
-  } else {
-    select.value = geographies.includes("India") ? "India"
-      : (geographies.find((name) => /telangana/i.test(name)) || "");
+function formatPercent(value) {
+  const numeric = Number(value || 0);
+  const arrow = numeric > 0.05 ? "↑ " : numeric < -0.05 ? "↓ " : "";
+  const sign = numeric > 0.05 ? "+" : "";
+  return arrow + sign + numeric.toFixed(1) + "%";
+}
+
+function shortUnit(unit) {
+  return ({ kg: "kg", litre: "L", dozen: "dozen", "source_price_unit": "source unit" })[unit]
+    || String(unit || "unit");
+}
+
+function moveClass(value) {
+  const numeric = Number(value || 0);
+  return numeric > 0.05 ? "up" : numeric < -0.05 ? "down" : "flat";
+}
+
+function renderMoverCard(item, index, direction) {
+  const unit = shortUnit(item.base_unit);
+  const change = Number(item.change_pct || 0);
+  const changeAmount = Number(item.change_value || 0);
+  const amountText = (changeAmount > 0 ? "+" : changeAmount < 0 ? "−" : "")
+    + money(Math.abs(changeAmount)) + " / " + unit;
+  const wholesale = item.wholesale_comparison;
+  const evidence = wholesale
+    ? "Matching wholesale reference: " + formatPercent(wholesale.change_pct)
+      + " over the same dates."
+    : "No matching wholesale report was available for the same dates.";
+  return '<article class="mover-card ' + direction + '">'
+    + '<div class="mover-top"><div class="mover-item"><span class="mover-rank">'
+    + String(index + 1).padStart(2, "0") + '</span><div><b>' + escapeHtml(item.commodity)
+    + '</b><small>' + escapeHtml(item.geography) + '</small></div></div>'
+    + '<div class="mover-value"><strong>' + money(item.latest_price) + '</strong>'
+    + '<small>per ' + escapeHtml(unit) + '</small><span class="movement-pill '
+    + moveClass(change) + '">' + escapeHtml(formatPercent(change)) + '</span></div></div>'
+    + '<p class="mover-explanation">' + escapeHtml(item.explanation || "The reports show a price change, but do not confirm its cause.") + '</p>'
+    + '<div class="mover-comparison"><span>Previous <b>' + money(item.previous_price)
+    + '</b></span><span class="comparison-arrow">→</span><span>Latest <b>'
+    + money(item.latest_price) + '</b></span><span class="comparison-delta">'
+    + escapeHtml(amountText) + '</span></div>'
+    + '<details class="mover-evidence"><summary>How we know</summary><p>'
+    + escapeHtml(friendlySource(item.source)) + ' · ' + escapeHtml(dateLabel(item.previous_date))
+    + ' to ' + escapeHtml(dateLabel(item.latest_date)) + '. ' + escapeHtml(evidence)
+    + ' These are national reported averages, not a quote from a local shop.</p></details>'
+    + '</article>';
+}
+
+function renderMoverList(items, direction, emptyText) {
+  if (!items || !items.length) {
+    return '<div class="mover-empty">' + escapeHtml(emptyText) + '</div>';
   }
+  return items.map((item, index) => renderMoverCard(item, index, direction)).join("");
 }
 
-function showAskNotice(message, kind = "warning") {
-  const target = $("askNotice");
-  target.hidden = false;
-  target.className = "ask-notice" + (kind === "success" ? " success" : "");
-  target.textContent = message;
+function renderPriceBoard() {
+  const briefing = state.briefing;
+  if (!briefing) return;
+  const rows = state.marketView === "retail"
+    ? (briefing.retail_prices || [])
+    : (briefing.wholesale_prices || []);
+  const query = state.marketSearch.trim().toLocaleLowerCase("en-IN");
+  const filtered = rows.filter((item) => !query
+    || String(item.commodity).toLocaleLowerCase("en-IN").includes(query));
+  $("priceCount").textContent = filtered.length + " items";
+  $("priceRows").innerHTML = filtered.length ? filtered.map((item) => {
+    const value = item.change_pct;
+    const unit = shortUnit(item.base_unit);
+    const movement = value == null
+      ? '<span class="movement-pill unavailable">No comparison</span>'
+      : '<span class="movement-pill ' + moveClass(value) + '">'
+        + escapeHtml(formatPercent(value)) + '</span>';
+    const amount = value == null ? "Previous report not available"
+      : (Number(item.change_value) > 0 ? "+" : Number(item.change_value) < 0 ? "−" : "")
+        + money(Math.abs(Number(item.change_value))) + " per " + unit;
+    const explanation = state.marketView === "retail"
+      ? (item.explanation || "A comparable earlier report is not available yet.")
+      : (value == null
+        ? "No matching weekly wholesale comparison is available."
+        : "This is the upstream wholesale reference, not the price paid at a shop. "
+          + "The reported wholesale price " + (Number(value) > 0 ? "rose" : Number(value) < 0 ? "fell" : "was almost unchanged")
+          + " over this comparison period.");
+    return '<tr><td><div class="price-item-name"><b>' + escapeHtml(item.commodity)
+      + '</b><small>' + escapeHtml(item.geography) + '</small></div></td>'
+      + '<td><span class="table-price">' + money(item.latest_price) + '</span><small class="unit-note">/ ' + escapeHtml(unit) + '</small></td>'
+      + '<td>' + movement + '<small class="change-amount">' + escapeHtml(amount) + '</small></td>'
+      + '<td><p class="table-explanation">' + escapeHtml(explanation) + '</p></td>'
+      + '<td><span class="table-date">' + escapeHtml(dateLabel(item.latest_date)) + '</span>'
+      + '<small class="table-source">' + escapeHtml(friendlySource(item.source)) + '</small></td></tr>';
+  }).join("") : '<tr><td colspan="5" class="empty">No items match your search.</td></tr>';
 }
 
-function findQuestionCommodity(question) {
-  const candidates = (state.filters.commodities || []).slice().sort((a, b) => b.length - a.length);
-  return candidates.find((name) => {
-    const aliases = [
-      name.replace(/\s*\([^)]*\)/g, ""),
-      ...Array.from(name.matchAll(/\(([^)]+)\)/g), (match) => match[1]),
-    ].map((value) => value.trim()).filter(Boolean);
+function renderWeeklyBriefing(briefing, health) {
+  state.briefing = briefing;
+  const summary = briefing.summary || {};
+  const aiAvailable = Boolean(briefing.ai_available);
+  const periodStart = briefing.period_start ? dateLabel(briefing.period_start) : "No earlier report";
+  const periodEnd = briefing.period_end ? dateLabel(briefing.period_end) : dateLabel(briefing.as_of_date);
 
-    return aliases.some((alias) => {
-      const words = alias.toLocaleLowerCase("en-IN").split(/\s+/);
-      const last = words.pop();
-      if (!last) return false;
-      const plural = last.endsWith("o") ? "(?:es|s)?" : "s?";
-      const phrase = [...words, last + plural].join("\\s+");
-      return new RegExp("\\b" + phrase + "\\b", "i").test(question);
-    });
-  });
-}
-
-const COMMON_INDIAN_PLACES = [
-  "Hyderabad", "Secunderabad", "Warangal", "Nizamabad", "Karimnagar", "Khammam", "Nalgonda",
-  "Mahbubnagar", "Adilabad", "Siddipet", "Suryapet", "Vijayawada", "Visakhapatnam", "Vizag",
-  "Tirupati", "Guntur", "Kurnool", "Nellore", "Bengaluru", "Bangalore", "Mysuru", "Mysore",
-  "Mumbai", "Pune", "Nagpur", "Nashik", "New Delhi", "Delhi", "Chennai", "Kolkata",
-  "Ahmedabad", "Surat", "Jaipur", "Lucknow", "Kanpur", "Bhopal", "Indore", "Kochi",
-  "Thiruvananthapuram", "Coimbatore", "Guwahati", "Bhubaneswar", "Patna", "Ranchi",
-  "Telangana", "Andhra Pradesh", "Karnataka", "Maharashtra", "Tamil Nadu", "Kerala",
-  "Gujarat", "Rajasthan", "Uttar Pradesh", "Madhya Pradesh", "West Bengal"
-];
-
-function findQuestionGeography(question) {
-  const normalized = question.toLocaleLowerCase("en-IN");
-  const candidates = (state.filters.geographies || [])
-    .filter((name) => !/^SIMULATED\b/i.test(name))
-    .slice()
-    .sort((a, b) => b.length - a.length);
-
-  // Resolve a named city/state before looking at a broader country name.
-  const mentionedPlace = COMMON_INDIAN_PLACES
-    .slice()
-    .sort((a, b) => b.length - a.length)
-    .find((place) =>
-      ["in ", "near ", "around ", "at ", "for ", "from "].some((prefix) =>
-        normalized.includes(prefix + place.toLocaleLowerCase("en-IN"))
-      ) || normalized.includes(", " + place.toLocaleLowerCase("en-IN"))
-    );
-
-  if (mentionedPlace) {
-    const placeMatches = candidates.filter((name) => {
-      const parts = name.split(",").map((part) => part.trim().toLocaleLowerCase("en-IN"));
-      return name.toLocaleLowerCase("en-IN") === mentionedPlace.toLocaleLowerCase("en-IN")
-        || parts.slice(1).includes(mentionedPlace.toLocaleLowerCase("en-IN"));
-    });
-    return placeMatches.length === 1 ? placeMatches[0] : "__unmatched_location__";
-  }
-
-  const matchingGeographies = candidates.filter((name) =>
-    normalized.includes(name.toLocaleLowerCase("en-IN"))
+  $("briefDateRange").textContent = briefing.period_start && briefing.period_end
+    ? periodStart + " — " + periodEnd : "Waiting for comparison";
+  $("briefReportDate").textContent = "Latest report " + dateLabel(briefing.as_of_date);
+  $("briefUpdated").textContent = "Report checked " + timestampLabel(briefing.generated_at);
+  $("briefAiPill").className = "ai-pill " + (aiAvailable ? "connected" : "not-connected");
+  $("briefAiPill").innerHTML = '<i></i>' + (aiAvailable ? "AI market explanations" : "Verified price report · AI commentary pending");
+  $("statTracked").textContent = number(summary.items_tracked);
+  $("statUp").textContent = number(summary.increased);
+  $("statDown").textContent = number(summary.decreased);
+  $("statFlat").textContent = number(summary.little_changed);
+  $("briefComparisonNote").textContent = number(summary.items_compared) + " items with a comparable report";
+  $("storyCoverage").textContent = number(summary.items_compared) + " of "
+    + number(summary.items_tracked) + " items compared";
+  $("storyAiLabel").textContent = aiAvailable ? "AI-written market note" : "Evidence-based market note";
+  const increased = Number(summary.increased || 0);
+  const decreased = Number(summary.decreased || 0);
+  $("story-title").textContent = increased > decreased
+    ? "More everyday items became costlier."
+    : decreased > increased ? "More everyday items became cheaper."
+      : "Prices moved in both directions.";
+  $("storyText").textContent = briefing.story || "The latest reports are ready to explore.";
+  $("increaseCount").textContent = number((briefing.top_increases || []).length);
+  $("decreaseCount").textContent = number((briefing.top_decreases || []).length);
+  $("topIncreases").innerHTML = renderMoverList(
+    briefing.top_increases, "up", "No clear price increases were recorded in this comparison."
   );
-  if (matchingGeographies.length === 1) return matchingGeographies[0];
-  return matchingGeographies.length > 1 ? "__unmatched_location__" : null;
-}
+  $("topDecreases").innerHTML = renderMoverList(
+    briefing.top_decreases, "down", "No clear price decreases were recorded in this comparison."
+  );
 
-function renderQuestionAnswer(result) {
-  const panel = $("answerPanel");
-  const evidence = result.evidence;
-  panel.hidden = false;
-  $("answerType").textContent = result.ai_available
-    ? "PRICEPATH AI EXPLANATION"
-    : "PRICEPATH EVIDENCE SUMMARY";
-  $("answerText").textContent = result.explanation || "There is not enough matching information to answer this yet.";
-  $("answerFacts").innerHTML = "";
-  $("answerSources").innerHTML = "";
-
-  if (!evidence) {
-    $("answerTitle").textContent = "I do not have enough matching price data yet";
-    $("answerFreshness").textContent = "No reliable matching report";
-    $("answerSources").textContent = "Try another area or choose a commodity with a published report.";
-    return;
-  }
-
-  const age = evidence.observation_age_days;
-  $("answerTitle").textContent = "What changed for " + evidence.commodity.toLowerCase() + "?";
-  $("answerFreshness").textContent = age == null ? "Report date unavailable"
-    : age === 0 ? "Latest report: today"
-    : "Latest report: " + dateLabel(evidence.latest_date) + " · " + age + " days old";
-
-  const recent = evidence.recent_comparison;
-  const change = Number(recent?.percentage_change ?? evidence.percentage_change ?? 0);
-  const absolute = Number(recent?.absolute_change ?? evidence.absolute_change ?? 0);
-  const latestPrice = Number(recent?.latest_price ?? evidence.latest_price);
-  const sign = change > 0 ? "+" : "";
-  const amountSign = absolute > 0 ? "+" : absolute < 0 ? "−" : "";
-  const facts = [
-    { label: "Latest reported price", value: money(latestPrice) + " / " + unitLabel(evidence.base_unit), sub: dateLabel(evidence.latest_date) },
-    { label: recent ? "Since previous report" : "Change over reported period", value: sign + change.toFixed(1) + "%", sub: amountSign + money(Math.abs(absolute)) + " per " + unitLabel(evidence.base_unit) + (recent ? " · from " + dateLabel(recent.previous_date) : "") },
-    {
-      label: "Area",
-      value: evidence.geography,
-      sub: evidence.market_level === "retail" ? "Consumer retail report"
-        : evidence.market_level === "wholesale" ? "Wholesale reference, not a shop bill"
-        : evidence.market_level === "mandi_modal" ? "Mandi trading price, not a shop price"
-        : priceTypeLabel(evidence.market_level) + " report",
-    },
-  ];
-  $("answerFacts").innerHTML = facts.map((fact) =>
-    '<div class="answer-fact"><small>' + escapeHtml(fact.label) + '</small><b>' + escapeHtml(fact.value)
-    + '</b><span>' + escapeHtml(fact.sub) + '</span></div>'
-  ).join("");
-
-  const sourceLines = [
-    '<p><b>Price report:</b> ' + escapeHtml(friendlySource(evidence.source)) + '</p>',
-    '<p><b>Observation window:</b> ' + escapeHtml(dateLabel(evidence.earliest_date)) + ' to '
-      + escapeHtml(dateLabel(evidence.latest_date)) + ' (' + number(evidence.observations) + ' observations).</p>',
-  ];
-  if (recent) {
-    sourceLines.push('<p><b>Latest comparison:</b> ' + escapeHtml(dateLabel(recent.previous_date))
-      + ' (' + escapeHtml(money(recent.previous_price)) + ') versus '
-      + escapeHtml(dateLabel(recent.latest_date)) + ' (' + escapeHtml(money(recent.latest_price)) + ').</p>');
-  }
-  (evidence.comparable_signals || []).forEach((signal) => {
-    const peer = signal.recent_comparison || {};
-    const peerChange = peer.percentage_change;
-    sourceLines.push('<p><b>Related ' + escapeHtml(priceTypeLabel(signal.price_type).toLowerCase()) + ' measure:</b> '
-      + escapeHtml(friendlySource(signal.source))
-      + (peerChange == null ? "" : ', ' + escapeHtml(Number(peerChange).toFixed(1)) + '% over the same dates')
-      + (peer.latest_date ? '; latest report ' + escapeHtml(dateLabel(peer.latest_date)) : '')
-      + '.</p>');
-  });
-  if (evidence.arrivals_signal) {
-    const signal = evidence.arrivals_signal;
-    const fresh = signal.observation_age_days == null || signal.observation_age_days <= 45;
-    sourceLines.push('<p><b>Mandi arrivals:</b> ' + (fresh ? "matching record available" : "matching record is old") + ' — '
-      + escapeHtml(friendlySource(signal.source)) + ', last observed ' + escapeHtml(dateLabel(signal.latest_observed_date))
-      + (signal.percentage_change == null ? "" : ', ' + escapeHtml(Number(signal.percentage_change).toFixed(1)) + '% change')
-      + '.</p>');
+  if (!aiAvailable) {
+    $("briefNotice").hidden = false;
+    $("briefNotice").className = "brief-notice warning";
+    $("briefNotice").textContent = "Your seven-day price report is ready. AI-written commentary is being connected; until then, the explanations shown are based on verified price comparisons.";
   } else {
-    sourceLines.push('<p><b>Mandi arrivals:</b> no exact-area matching arrivals series was available for this price report.</p>');
+    $("briefNotice").hidden = true;
+    $("briefNotice").textContent = "";
   }
-  if (!result.ai_available) {
-    sourceLines.push('<p><b>Answer type:</b> ' + escapeHtml(result.fallback_reason
-      || "AI explanation unavailable. This is a factual summary of the available records.") + '</p>');
+
+  const stale = briefing.stale_sources || [];
+  if (stale.length) {
+    $("staleSourceNote").hidden = false;
+    $("staleSourceNote").textContent = stale.map((item) =>
+      friendlySource(item.source) + " is older data (latest observation "
+      + dateLabel(item.latest_observed_date) + "). It is kept out of this week's price explanations."
+    ).join(" ");
   } else {
-    sourceLines.push('<p><b>Answer type:</b> The AI was given only the evidence listed here and was instructed not to invent causes.</p>');
+    $("staleSourceNote").hidden = true;
   }
-  $("answerSources").innerHTML = sourceLines.join("");
-}
+  renderPriceBoard();
 
-async function askPriceQuestion(question) {
-  const cleanQuestion = String(question || "").trim();
-  if (cleanQuestion.length < 5) {
-    showAskNotice("Please ask a little more detail, such as “Why are onion prices increasing?”");
-    return;
-  }
-  const commodity = findQuestionCommodity(cleanQuestion);
-  if (!commodity) {
-    showAskNotice("Please name the food item in your question. PRICEPATH currently checks: "
-      + (state.filters.commodities || []).join(", ") + ".");
-    return;
-  }
-
-  const locationFromQuestion = findQuestionGeography(cleanQuestion);
-  const selectedLocation = locationFromQuestion || $("questionLocation").value || "";
-  const params = new URLSearchParams({
-    commodity,
-    source: "observed",
-    price_type: "retail",
-    question: cleanQuestion,
-  });
-  if (selectedLocation) params.set("geography", selectedLocation);
-
-  const button = $("askButton");
-  button.disabled = true;
-  button.textContent = "Checking price evidence…";
-  $("askNotice").hidden = true;
-  $("answerPanel").hidden = false;
-  $("answerTitle").textContent = "Checking the available evidence";
-  $("answerText").textContent = "Looking for the latest matching price reports and related market signals.";
-  $("answerFacts").innerHTML = "";
-  $("answerSources").innerHTML = "";
-  try {
-    const result = await request("/analytics/explain?" + params.toString());
-    renderQuestionAnswer(result);
-    if (result.mode === "no_data") {
-      showAskNotice("No matching report was found for that area. Try another area; PRICEPATH will not substitute a national price.");
-    } else if (!result.ai_available && result.mode !== "no_data") {
-      showAskNotice((result.fallback_reason || "AI explanation unavailable.")
-        + " The factual summary is still available.");
-    }
-  } catch (error) {
-    showAskNotice(error.message || "The price explanation could not be loaded.");
-  } finally {
-    button.disabled = false;
-    button.textContent = "Explain this price";
+  if (health && health.status === "ok") {
+    $("briefUpdated").title = "Database: " + health.database
+      + " · Current-data portal: " + health.ceda_api_mode
+      + " · Explanation mode: " + health.ai_mode;
   }
 }
 
-$("questionForm").addEventListener("submit", (event) => {
-  event.preventDefault();
-  askPriceQuestion($("questionInput").value);
+$("retailTab").addEventListener("click", () => {
+  state.marketView = "retail";
+  $("retailTab").classList.add("active");
+  $("wholesaleTab").classList.remove("active");
+  $("retailTab").setAttribute("aria-pressed", "true");
+  $("wholesaleTab").setAttribute("aria-pressed", "false");
+  renderPriceBoard();
 });
 
-document.querySelectorAll("[data-question]").forEach((button) => {
-  button.addEventListener("click", () => {
-    $("questionInput").value = button.dataset.question || "";
-    askPriceQuestion($("questionInput").value);
-  });
+$("wholesaleTab").addEventListener("click", () => {
+  state.marketView = "wholesale";
+  $("wholesaleTab").classList.add("active");
+  $("retailTab").classList.remove("active");
+  $("wholesaleTab").setAttribute("aria-pressed", "true");
+  $("retailTab").setAttribute("aria-pressed", "false");
+  renderPriceBoard();
+});
+
+$("priceSearch").addEventListener("input", (event) => {
+  state.marketSearch = event.target.value || "";
+  renderPriceBoard();
 });

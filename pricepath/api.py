@@ -19,6 +19,7 @@ from pricepath.config import settings
 from pricepath.db import connect, fetch_all, init_db, utc_now
 from pricepath.pipeline import generate_price_alerts, run_sync
 from pricepath.services.explainer import explain_with_ai
+from pricepath.services.weekly import build_weekly_briefing
 from pricepath.services.coverage import arrivals_report, matchability_report, source_coverage_report
 from pricepath.services.analytics import (
     estimate_asymmetric_pass_through,
@@ -57,6 +58,10 @@ _ask_rate_lock = Lock()
 _ask_requests: dict[str, list[float]] = {}
 _last_manual_sync_at: float | None = None
 _MANUAL_SYNC_COOLDOWN_SECONDS = 600
+_weekly_brief_cache: dict[int, dict[str, Any]] = {}
+_weekly_brief_cache_at: dict[int, float] = {}
+_weekly_brief_lock = Lock()
+_WEEKLY_BRIEF_CACHE_SECONDS = 1800
 
 
 def _run_manual_sync(sync_id: str) -> None:
@@ -66,6 +71,8 @@ def _run_manual_sync(sync_id: str) -> None:
     except Exception:
         logger.exception("Manual source sync job failed: %s", sync_id)
     finally:
+        _weekly_brief_cache.clear()
+        _weekly_brief_cache_at.clear()
         _sync_lock.release()
 
 
@@ -97,6 +104,8 @@ async def _scheduled_sync() -> None:
             except Exception:
                 logger.exception("Scheduled source sync failed")
             finally:
+                _weekly_brief_cache.clear()
+                _weekly_brief_cache_at.clear()
                 _sync_lock.release()
         else:
             logger.info("Scheduled sync skipped because another source sync is already running")
@@ -113,7 +122,7 @@ def require_write_token(x_pricepath_write_token: str | None = Header(default=Non
 app = FastAPI(
     title="PRICEPATH India API",
     description="Price transmission, price persistence and household affordability analytics.",
-    version="0.6.0",
+    version="0.7.0",
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -135,7 +144,7 @@ def health() -> dict[str, Any]:
         "local_ollama" if settings.ollama_enabled else "deterministic_fallback"
     )
     return {"status": "ok", "observations": total, "market_arrivals": arrivals,
-            "project": "PRICEPATH India", "version": "0.6.0",
+            "project": "PRICEPATH India", "version": "0.7.0",
             "database": "postgresql" if settings.database_url else "sqlite",
             "ceda_api_mode": ceda_api_mode, "ai_mode": ai_mode}
 
@@ -143,6 +152,25 @@ def health() -> dict[str, Any]:
 @app.get("/filters")
 def filters() -> dict[str, list[str]]:
     return list_filters()
+
+
+@app.get("/analytics/weekly-briefing")
+def analytics_weekly_briefing(window_days: int = 7) -> dict[str, Any]:
+    """Return the automatic seven-day consumer price briefing."""
+    window_days = min(max(window_days, 3), 14)
+    now = time.monotonic()
+    cached = _weekly_brief_cache.get(window_days)
+    if cached and now - _weekly_brief_cache_at.get(window_days, 0) < _WEEKLY_BRIEF_CACHE_SECONDS:
+        return cached
+    with _weekly_brief_lock:
+        now = time.monotonic()
+        cached = _weekly_brief_cache.get(window_days)
+        if cached and now - _weekly_brief_cache_at.get(window_days, 0) < _WEEKLY_BRIEF_CACHE_SECONDS:
+            return cached
+        result = build_weekly_briefing(window_days=window_days)
+        _weekly_brief_cache[window_days] = result
+        _weekly_brief_cache_at[window_days] = time.monotonic()
+        return result
 
 
 @app.get("/prices")
