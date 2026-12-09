@@ -37,6 +37,8 @@ class Settings:
         if item.strip()
     )
     sync_interval_seconds: int = int(os.getenv("SYNC_INTERVAL_SECONDS", "21600"))
+    # CEDA describes Agri Market Data as monthly updated; avoid daily re-queries.
+    ceda_sync_interval_seconds: int = int(os.getenv("CEDA_SYNC_INTERVAL_SECONDS", "2592000"))
     auto_sync_on_start: bool = os.getenv("AUTO_SYNC_ON_START", "true").lower() == "true"
     # Hosted AI uses OpenAI Responses API. The key must stay in the backend environment.
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "").strip()

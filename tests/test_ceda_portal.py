@@ -81,8 +81,29 @@ class FakeSession:
         raise AssertionError(url)
 
 
+def test_ceda_catalogue_is_cached_between_source_clients(monkeypatch):
+    import pricepath.sources.ceda_portal as module
+
+    monkeypatch.setattr(module, "settings", SimpleNamespace(
+        ceda_commodities=("Onion", "Tomato", "Potato", "Rice"),
+    ))
+    CedaPortalSource._catalogue_cache.clear()
+    first = CedaPortalSource(api_key="test-key", base_url="https://cache.example/v1")
+    first.session = FakeSession()
+    first_catalogues = first._catalogues("Telangana")
+
+    second = CedaPortalSource(api_key="test-key", base_url="https://cache.example/v1")
+    second.session = FakeSession()
+    second_catalogues = second._catalogues("Telangana")
+
+    assert first_catalogues == second_catalogues
+    assert len(first.session.gets) == 2
+    assert second.session.gets == []
+
+
 def test_current_ceda_api_uses_bearer_key_and_district_level_requests(monkeypatch):
     import pricepath.sources.ceda_portal as module
+    CedaPortalSource._catalogue_cache.clear()
 
     monkeypatch.setattr(module, "settings", SimpleNamespace(
         ceda_commodities=("Onion", "Tomato", "Potato", "Rice"),
@@ -123,6 +144,7 @@ def test_current_ceda_api_uses_bearer_key_and_district_level_requests(monkeypatc
 
 def test_current_ceda_api_keeps_arrival_quantity_separate_and_unconverted(monkeypatch):
     import pricepath.sources.ceda_portal as module
+    CedaPortalSource._catalogue_cache.clear()
 
     monkeypatch.setattr(module, "settings", SimpleNamespace(
         ceda_commodities=("Onion", "Tomato", "Potato", "Rice"),

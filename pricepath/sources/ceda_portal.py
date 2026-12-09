@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from datetime import date, timedelta
 from typing import Any
 
@@ -15,10 +16,16 @@ logger = logging.getLogger(__name__)
 class CedaPortalSource:
     """Bearer-authenticated client for the current CEDA Agri Market Data API.
 
-    This adapter requests district-level Telangana observations. It deliberately
-    keeps the API's published price unit and arrival quantity unit separate.
-    It does not convert a value to INR/kg or infer an arrival unit.
+    This adapter requests district-level observations. It deliberately keeps the
+    API's published price unit and arrival quantity unit separate. It does not
+    convert a value to INR/kg or infer an arrival unit.
     """
+
+    _catalogue_cache: dict[
+        tuple[str, str, tuple[str, ...]],
+        tuple[float, dict[str, int], dict[str, tuple[int, dict[int, str]]]],
+    ] = {}
+    _catalogue_cache_ttl_seconds = 6 * 60 * 60
 
     def __init__(self, api_key: str | None = None, base_url: str | None = None,
                  timeout: int = 45):
@@ -101,6 +108,19 @@ class CedaPortalSource:
     def _catalogues(
         self, state_name: str
     ) -> tuple[dict[str, int], dict[str, tuple[int, dict[int, str]]]]:
+        cache_key = (
+            self.base_url,
+            state_name.casefold(),
+            tuple(str(item) for item in settings.ceda_commodities),
+        )
+        cached = self._catalogue_cache.get(cache_key)
+        if cached and cached[0] > time.monotonic():
+            commodity_ids, cached_geographies = cached[1], cached[2]
+            return commodity_ids.copy(), {
+                name: (state_id, districts.copy())
+                for name, (state_id, districts) in cached_geographies.items()
+            }
+
         commodity_payload = self._get("agmarknet/commodities")
         commodity_rows = self._data(commodity_payload, "commodities")
         if not commodity_rows:
@@ -203,9 +223,17 @@ class CedaPortalSource:
             )
 
         geographies = {
-            commodity: (state_id, districts)
+            commodity: (state_id, districts.copy())
             for commodity in wanted
         }
+        self._catalogue_cache[cache_key] = (
+            time.monotonic() + self._catalogue_cache_ttl_seconds,
+            wanted.copy(),
+            {
+                name: (area_id, area_districts.copy())
+                for name, (area_id, area_districts) in geographies.items()
+            },
+        )
         return wanted, geographies
 
     def _date_range(self, start_date: date | None, end_date: date | None) -> tuple[str, str]:

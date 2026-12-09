@@ -69,6 +69,62 @@ def _sync_source(source_name: str, fetcher, writer=insert_observations,
         return {"source": source_name, "status": "failed", "error": str(exc), "duration_ms": elapsed_ms}
 
 
+def _sync_ceda_source(
+    source_name: str,
+    fetcher,
+    writer=insert_observations,
+    sync_id: str | None = None,
+) -> dict[str, Any]:
+    """Skip a recently successful monthly CEDA import without marking it failed."""
+    interval_seconds = max(
+        24 * 60 * 60,
+        int(getattr(settings, "ceda_sync_interval_seconds", 30 * 24 * 60 * 60)),
+    )
+    previous = fetch_all(
+        """SELECT finished_at FROM source_runs
+           WHERE source=? AND status='success'
+           ORDER BY id DESC LIMIT 1""",
+        (source_name,),
+    )
+    last_success_at = None
+    if previous and previous[0].get("finished_at"):
+        try:
+            last_success_at = datetime.fromisoformat(
+                str(previous[0]["finished_at"]).replace("Z", "+00:00")
+            )
+            if last_success_at.tzinfo is None:
+                last_success_at = last_success_at.replace(tzinfo=timezone.utc)
+        except ValueError:
+            last_success_at = None
+
+    now = datetime.now(timezone.utc)
+    if last_success_at is not None and (now - last_success_at).total_seconds() < interval_seconds:
+        started = utc_now()
+        details: dict[str, Any] = {"sync_id": sync_id} if sync_id else {}
+        details.update({
+            "message": (
+                "CEDA Agri Market Data is updated monthly. This source was checked "
+                "recently, so PRICEPATH skipped another API request."
+            ),
+            "last_success_at": last_success_at.isoformat(),
+            "next_due_at": (last_success_at + timedelta(seconds=interval_seconds)).isoformat(),
+            "refresh_interval_seconds": interval_seconds,
+        })
+        run_id = start_source_run(source_name, started, details)
+        finish_source_run(run_id, "skipped_recent", details=details)
+        return {
+            "source": source_name,
+            "status": "skipped_recent",
+            "records_received": 0,
+            "records_saved": 0,
+            "duration_ms": 0,
+            "message": details["message"],
+            "next_due_at": details["next_due_at"],
+        }
+
+    return _sync_source(source_name, fetcher, writer=writer, sync_id=sync_id)
+
+
 def run_sync(include_ceda: bool | None = None, sync_id: str | None = None) -> dict[str, Any]:
     """Run independent official feeds and attach one ID to every source stage."""
     results = [
@@ -88,9 +144,9 @@ def run_sync(include_ceda: bool | None = None, sync_id: str | None = None) -> di
                            else fetch_telangana_agmarknet_arrivals)
         price_source = "CEDA_AGMARKNET_V1_PRICES" if ceda_api_key else "CEDA_AGMARKNET_PRICES"
         arrival_source = "CEDA_AGMARKNET_V1_ARRIVALS" if ceda_api_key else "CEDA_AGMARKNET_ARRIVALS"
-        results.append(_sync_source(price_source, price_fetcher, sync_id=sync_id))
+        results.append(_sync_ceda_source(price_source, price_fetcher, sync_id=sync_id))
         if settings.ceda_arrivals_enabled:
-            results.append(_sync_source(
+            results.append(_sync_ceda_source(
                 arrival_source, arrival_fetcher,
                 writer=insert_market_arrivals, sync_id=sync_id,
             ))

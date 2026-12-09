@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from pricepath import db
 from pricepath import pipeline
 
@@ -92,3 +94,51 @@ def test_sync_prefers_authenticated_ceda_portal_when_key_is_configured(monkeypat
     assert all(item["status"] == "success" for item in result["sources"])
     assert len(db.fetch_all("SELECT * FROM price_observations WHERE source='CEDA_AGMARKNET_V1'")) == 1
     assert len(db.fetch_all("SELECT * FROM market_arrivals WHERE source='CEDA_AGMARKNET_V1'")) == 1
+
+
+def test_sync_skips_recently_successful_monthly_ceda_imports(monkeypatch, tmp_path):
+    db_file = tmp_path / "monthly-ceda.db"
+    monkeypatch.setattr(db, "database_path", lambda: db_file)
+    db.init_db()
+    for source_name in ("CEDA_AGMARKNET_V1_PRICES", "CEDA_AGMARKNET_V1_ARRIVALS"):
+        run_id = db.start_source_run(source_name, db.utc_now())
+        db.finish_source_run(run_id, "success", 1, 1)
+
+    monkeypatch.setattr(pipeline, "settings", SimpleNamespace(
+        doca_retail_url="retail",
+        doca_wholesale_url="wholesale",
+        ceda_enabled=True,
+        ceda_arrivals_enabled=True,
+        ceda_api_key="configured-server-side-key",
+        ceda_sync_interval_seconds=30 * 24 * 60 * 60,
+    ))
+    monkeypatch.setattr(pipeline, "fetch_doca_report", lambda url, price_type: [
+        _price_record(f"{price_type}-rice", price_type, 48.0 if price_type == "retail" else 40.0)
+    ])
+    monkeypatch.setattr(
+        pipeline,
+        "fetch_telangana_ceda_portal_prices",
+        lambda: pytest.fail("recent monthly CEDA prices must not be fetched again"),
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "fetch_telangana_ceda_portal_arrivals",
+        lambda: pytest.fail("recent monthly CEDA arrivals must not be fetched again"),
+    )
+
+    result = pipeline.run_sync(sync_id="monthly-skip")
+    ceda_results = result["sources"][2:]
+
+    assert [item["status"] for item in ceda_results] == ["skipped_recent", "skipped_recent"]
+    assert all("updated monthly" in item["message"] for item in ceda_results)
+    source_runs = db.fetch_all(
+        """SELECT current.source, current.status
+           FROM source_runs AS current
+           WHERE current.source LIKE 'CEDA_AGMARKNET_V1_%'
+             AND current.id = (
+               SELECT MAX(previous.id) FROM source_runs AS previous
+               WHERE previous.source = current.source
+             )"""
+    )
+    assert len(source_runs) == 2
+    assert all(row["status"] == "skipped_recent" for row in source_runs)
