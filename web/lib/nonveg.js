@@ -137,11 +137,129 @@ async function fetchPoultry() {
   return { reportDate, updatedTime, eggs, broilers, cullBirds };
 }
 
+const HOOD_PAGES = [
+  {
+    id: "hood-eggs",
+    product: "White eggs (farm)",
+    itemType: "eggs",
+    url: "https://thehoodapp.in/price/eggs",
+    unit: "dozen",
+    meaning: "Retail selling prices across live local shops. Per-dozen rate; delivery is not included.",
+  },
+  {
+    id: "hood-chicken",
+    product: "Chicken curry cut (skinless)",
+    itemType: "chicken",
+    url: HOOD_CHICKEN,
+    unit: "kg",
+    meaning: "Retail selling prices for dressed chicken curry cut across live local shops. Delivery is not included.",
+  },
+  {
+    id: "hood-mutton",
+    product: "Mutton curry cut",
+    itemType: "mutton",
+    url: HOOD_MUTTON,
+    unit: "kg",
+    meaning: "Retail selling prices for mutton curry cut across live local shops. Delivery is not included.",
+  },
+];
+
+function getAttribute(tag, name) {
+  const match = tag.match(new RegExp(name + '\\s*=\\s*["' + "'" + ']([^"' + "'" + ']*)["' + "'" + ']', "i"));
+  return match ? match[1] : "";
+}
+
+function getMetaDescription(html) {
+  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = match[0];
+    if (getAttribute(tag, "name").toLowerCase() === "description") {
+      return cleanText(getAttribute(tag, "content"));
+    }
+  }
+  return "";
+}
+
+function parseHoodCard(config, html) {
+  const plain = cleanText(
+    html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " "),
+  );
+  const summary = plain.match(
+    /Lowest\s+₹?\s*([\d,]+)\s+Typical\s+₹?\s*([\d,]+)\s+Highest\s+₹?\s*([\d,]+)\s+Per\s+(kg|dozen)/i,
+  );
+  if (!summary) return null;
+
+  const updated = plain.match(
+    /Updated\s+(\d{1,2}\s+\w+\s+\d{4}),\s*(\d{1,2}:\d{2}\s*(?:am|pm))/i,
+  );
+  const description = getMetaDescription(html);
+  const shopCount = description.match(/(\d+)\s+local shops/i) || plain.match(/(\d+)\s+shops?\s+on\s+Hood/i);
+  const dateValue = updated ? updated[1] : "";
+  const reportDate = dateValue
+    ? new Date(dateValue + " 12:00:00 GMT+0530").toISOString().slice(0, 10)
+    : null;
+  const toNumber = (value) => Number(String(value).replace(/,/g, ""));
+  const lowest = toNumber(summary[1]);
+  const typical = toNumber(summary[2]);
+  const highest = toNumber(summary[3]);
+  if (![lowest, typical, highest].every(Number.isFinite)) return null;
+  if (lowest > typical || typical > highest || lowest <= 0) return null;
+
+  return {
+    id: config.id,
+    commodity: config.product,
+    geography: "Hyderabad, India",
+    city: "Hyderabad",
+    category: config.itemType,
+    source: "Hood",
+    sourceUrl: config.url,
+    reportDate,
+    updatedTime: updated ? updated[2] : "",
+    shopCount: shopCount ? Number(shopCount[1]) : null,
+    lowest,
+    typical,
+    highest,
+    unit: config.unit,
+    displayUnit: config.unit === "dozen" ? "dozen" : "kg",
+    rateMeaning: config.meaning,
+    sourceDescription: description,
+    isRetailPrice: true,
+  };
+}
+
+async function fetchHoodRates() {
+  const results = await Promise.all(HOOD_PAGES.map(async (page) => {
+    try {
+      const response = await fetch(page.url, {
+        headers: {
+          "user-agent": "Mozilla/5.0 (compatible; PRICEPATHIndia/1.0)",
+          accept: "text/html",
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) throw new Error("Hood returned " + response.status);
+      const html = await response.text();
+      return parseHoodCard(page, html);
+    } catch (_error) {
+      return null;
+    }
+  }));
+  return results.filter(Boolean);
+}
+
 async function load() {
-  const poultry = await fetchPoultry();
+  const [poultryResult, localShopRates] = await Promise.all([
+    fetchPoultry().then((value) => ({ value, error: null })).catch((error) => ({ value: null, error })),
+    fetchHoodRates(),
+  ]);
+  const poultry = poultryResult.value;
+  if (!poultry && !localShopRates.length) {
+    throw poultryResult.error || new Error("The poultry and local shop price publishers are temporarily unavailable.");
+  }
   return {
     status: "ok",
-    provider: {
+    provider: poultry ? {
       name: "Egg & Chicken Rates",
       url: POULTRY_HOME,
       methodUrl: POULTRY_METHOD,
@@ -149,10 +267,13 @@ async function load() {
       reportDate: poultry.reportDate,
       updatedTime: poultry.updatedTime,
       updateDescription: "Rates are collected and checked by the publisher and copied to its website throughout the day.",
-    },
-    eggs: poultry.eggs,
-    broilers: poultry.broilers,
-    cullBirds: poultry.cullBirds,
+    } : null,
+    poultryStatus: poultry ? "ok" : "unavailable",
+    eggs: poultry?.eggs || [],
+    broilers: poultry?.broilers || [],
+    cullBirds: poultry?.cullBirds || [],
+    localShopRates,
+    localShopStatus: localShopRates.length === HOOD_PAGES.length ? "ok" : "partial",
     fish: {
       available: true,
       source: "National Fisheries Development Board · Fish Market Price Information System",
@@ -167,7 +288,8 @@ async function load() {
       url: "https://thehoodapp.in/price",
       chickenUrl: HOOD_CHICKEN,
       muttonUrl: HOOD_MUTTON,
-      description: "Open current shop-listed selling prices for dressed chicken and mutton. These are individual local shops' prices, not wholesale market rates.",
+      eggsUrl: "https://thehoodapp.in/price/eggs",
+      description: "Retailer-listed local selling prices across shops. These are shop prices, not wholesale market rates.",
     },
     retrievedAt: new Date().toISOString(),
   };

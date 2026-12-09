@@ -803,3 +803,26 @@ html[data-theme="dark"] .rate-ask-button:hover{background:#344d3b}
   .ai-chat-form{margin:0 11px}
   .ai-dialog-footer{padding:8px 13px 11px}
 }
+
+
+/* Local shop-price cards: clearly distinct from poultry wholesale references */
+.hood-rates-block{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.nonveg-local-subhead{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:12px}
+.nonveg-local-subhead h3{margin:5px 0 0;color:var(--ink);font-size:19px;letter-spacing:-.035em}
+.nonveg-local-subhead p{margin:5px 0 0;color:var(--muted);font-size:9px;line-height:1.6}
+.hood-retail-card{border-color:#d1ddcd;box-shadow:0 7px 20px rgba(42,72,46,.055)}
+.hood-retail-pill{flex-shrink:0;padding:5px 8px;border:1px solid #c9d9c4;border-radius:99px;background:#eef5eb;color:#446b47;font-size:7px;font-weight:900;letter-spacing:.1em}
+.hood-price-main{display:flex;align-items:baseline;gap:7px;margin:17px 0 12px}
+.hood-price-main strong{color:var(--ink);font-size:32px;line-height:1;letter-spacing:-.06em;font-weight:800;font-variant-numeric:tabular-nums}
+.hood-price-main span{color:var(--muted);font-size:9px}
+.hood-price-range{display:flex;justify-content:space-between;gap:12px;margin-bottom:11px;padding:9px 10px;border-radius:8px;background:var(--surface-soft);color:var(--muted);font-size:8px}
+.hood-price-range b{margin-left:4px;color:var(--ink);font-size:10px;font-variant-numeric:tabular-nums}
+html[data-theme="dark"] .hood-retail-card{border-color:#465c46}
+html[data-theme="dark"] .hood-retail-pill{background:#273b2b;border-color:#506c50;color:#d5e8cf}
+@media(max-width:650px){
+  .nonveg-local-subhead{align-items:flex-start;flex-direction:column}
+}
+
+.hood-rates-block #hoodCards{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:950px){.hood-rates-block #hoodCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.hood-rates-block #hoodCards{grid-template-columns:1fr}}

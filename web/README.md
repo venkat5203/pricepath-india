@@ -25,3 +25,6 @@ The browser calls only the read-only public endpoints. Poultry parsing and AI cr
 
 - The config endpoint reports only whether Vercel OIDC/API authentication is available; it does not claim that model inference is activated. Vercel AI Gateway can return customer_verification_required until the team has a valid payment method on file. The on-demand dialog explains this requirement and links to Vercel's billing/pricing page. PRICEPATH does not create a payment method, buy credits, or enable auto top-up.
 - For produce cards, /api/ask reads observed prices directly and matches the selected commodity, geography, price type, source, market level, unit and exact report dates before sending evidence to the model. Retail and wholesale records are never blended into one series.
+
+- /api/nonveg also reads the current Hyderabad retail shop-price summaries for white eggs, chicken curry cut and mutton curry cut from Hood. It shows low, typical and high listed prices, shop counts and source update time. These are shop-set prices, separate from NECC egg guidance and live-bird broiler wholesale references.
+- Shop-price cards open the AI assistant with the exact low/typical/high snapshot and shop count. The assistant explicitly states when the source has no historical series and therefore cannot prove an increase or its cause.

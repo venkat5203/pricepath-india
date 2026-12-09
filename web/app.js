@@ -870,6 +870,45 @@ function renderNonvegCard(item, index) {
     + '</article>';
 }
 
+function renderHoodRateCard(item, index) {
+  const askId = "hood-" + item.id + "-" + index;
+  state.assistantItems[askId] = { ...item, id: item.id, sourceKind: "hood" };
+  const unit = item.unit === "dozen" ? "dozen" : "kg";
+  const range = nonvegMoney(item.lowest, 0) + " – " + nonvegMoney(item.highest, 0);
+  const typical = nonvegMoney(item.typical, 0);
+  const count = item.shopCount == null ? "Live shops" : item.shopCount + " shops";
+  return '<article class="nonveg-rate-card hood-retail-card">'
+    + '<div class="nonveg-card-top"><div class="nonveg-product"><span class="nonveg-product-icon" aria-hidden="true">'
+    + (item.category === "eggs" ? "🥚" : item.category === "chicken" ? "🍗" : "🍖")
+    + '</span><div><b>' + escapeHtml(item.commodity) + '</b><small>Hyderabad · Retail shop prices</small></div></div>'
+    + '<span class="hood-retail-pill">SHOP PRICE</span></div>'
+    + '<div class="hood-price-main"><strong>' + typical + '</strong><span>/ ' + unit + '</span></div>'
+    + '<div class="hood-price-range"><span>Low <b>' + nonvegMoney(item.lowest, 0) + '</b></span><span>High <b>' + nonvegMoney(item.highest, 0) + '</b></span></div>'
+    + '<p class="nonveg-meaning">' + escapeHtml(item.rateMeaning) + '</p>'
+    + '<div class="nonveg-card-footer"><span>' + count + ' · <b>' + escapeHtml(dateLabel(item.reportDate)) + '</b>'
+    + (item.updatedTime ? ' · ' + escapeHtml(item.updatedTime) : '') + '</span>'
+    + '<a href="' + escapeHtml(item.sourceUrl) + '" target="_blank" rel="noreferrer">Source ↗</a></div>'
+    + '<button type="button" class="rate-ask-button nonveg-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this price</button>'
+    + '</article>';
+}
+
+function renderHoodRates() {
+  const data = state.nonvegData;
+  const container = $("hoodCards");
+  if (!container) return;
+  const rows = data?.localShopRates || [];
+  if (!rows.length) {
+    container.innerHTML = '<div class="daily-empty">Local shop prices are temporarily unavailable. <a href="https://thehoodapp.in/price" target="_blank" rel="noreferrer">Open Hood prices</a>.</div>';
+    $("hoodUpdated").textContent = "Shop price source unavailable";
+    return;
+  }
+  const latest = rows.reduce((max, item) => String(item.reportDate || "") > max ? String(item.reportDate) : max, "");
+  const updateTimes = [...new Set(rows.map((item) => item.updatedTime).filter(Boolean))];
+  $("hoodUpdated").textContent = "Shop listings · " + dateLabel(latest)
+    + (updateTimes.length ? " · updated " + updateTimes[0] : "");
+  container.innerHTML = rows.map(renderHoodRateCard).join("");
+}
+
 function renderNonvegRates() {
   const data = state.nonvegData;
   if (!data || !data.eggs || !data.broilers) return;
@@ -877,9 +916,11 @@ function renderNonvegRates() {
   const eggs = data.eggs.filter((item) => item.city === city);
   const broilers = data.broilers.filter((item) => item.city === city);
   const rows = [...eggs.slice(0, 1), ...broilers.slice(0, 1)];
-  const updated = data.provider?.updatedTime ? " · Publisher update " + data.provider.updatedTime : "";
-  $("nonvegUpdated").textContent = "Published report " + dateLabel(data.provider?.reportDate) + updated
-    + " · " + (data.eggs.length + data.broilers.length) + " market rates available";
+  const updated = data.provider?.updatedTime ? " - Publisher update " + data.provider.updatedTime : "";
+  $("nonvegUpdated").textContent = data.provider
+    ? "Poultry trade report " + dateLabel(data.provider.reportDate) + updated
+      + " - " + (data.eggs.length + data.broilers.length) + " market rates"
+    : "Poultry trade report temporarily unavailable";
   $("nonvegCards").innerHTML = rows.length
     ? rows.map(renderNonvegCard).join("")
     : '<div class="daily-empty">No egg or broiler report is available for ' + escapeHtml(city) + '. Try another market.</div>';
@@ -896,12 +937,13 @@ async function loadNonvegRates() {
     state.nonvegData = data;
     const select = $("nonvegCity");
     const cities = findCityOptions(data);
-    select.innerHTML = cities.map((city) => (
-      '<option value="' + escapeHtml(city) + '">' + escapeHtml(city) + '</option>'
-    )).join("");
-    state.nonvegCity = cities.includes("Hyderabad") ? "Hyderabad" : (cities[0] || "");
+    select.innerHTML = cities.length
+      ? cities.map((city) => '<option value="' + escapeHtml(city) + '">' + escapeHtml(city) + '</option>').join("")
+      : '<option value="Hyderabad">Hyderabad</option>';
+    state.nonvegCity = cities.includes("Hyderabad") ? "Hyderabad" : (cities[0] || "Hyderabad");
     select.value = state.nonvegCity;
     renderNonvegRates();
+    renderHoodRates();
   } catch (_error) {
     $("nonvegUpdated").textContent = "The poultry publisher could not be reached. Check the source pages directly.";
     container.innerHTML = '<div class="daily-empty">Dated egg and broiler rates are temporarily unavailable. <a href="https://eggandchickenrates.in/" target="_blank" rel="noreferrer">Open the publisher</a>.</div>';
@@ -944,10 +986,11 @@ function openPriceAssistant(item) {
   state.assistantBusy = false;
   const dialog = $("priceAiDialog");
   const isPoultry = item.sourceKind === "poultry";
-  const price = isPoultry ? item.price : item.latest_price;
-  const unit = isPoultry ? item.displayUnit : shortUnit(item.base_unit);
-  const reportDate = isPoultry ? item.reportDate : item.latest_date;
-  const meaning = isPoultry ? item.rateMeaning : "Published national average; not a quote from every local shop.";
+  const isHood = item.sourceKind === "hood";
+  const price = isPoultry ? item.price : isHood ? item.typical : item.latest_price;
+  const unit = isPoultry ? item.displayUnit : isHood ? item.displayUnit : shortUnit(item.base_unit);
+  const reportDate = isPoultry || isHood ? item.reportDate : item.latest_date;
+  const meaning = isPoultry || isHood ? item.rateMeaning : "Published national average; not a quote from every local shop.";
   $("priceAiTitle").textContent = "Understand " + String(item.commodity || "this price");
   $("priceAiContext").innerHTML = '<div class="ai-context-name"><b>' + escapeHtml(item.commodity) + '</b><span>' + escapeHtml(item.geography || item.city || "India") + '</span></div>'
     + '<div class="ai-context-price"><strong>' + nonvegMoney(price) + '</strong><span>per ' + escapeHtml(unit) + '</span></div>'
