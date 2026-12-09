@@ -34,9 +34,11 @@ class CedaPortalSource:
             "User-Agent": "PRICEPATH-India/0.5 research client",
         })
 
-    def _get(self, endpoint: str) -> Any:
+    def _get(self, endpoint: str, params: dict[str, Any] | None = None) -> Any:
         response = self.session.get(
-            f"{self.base_url}/{endpoint.lstrip('/')}", timeout=self.timeout
+            f"{self.base_url}/{endpoint.lstrip('/')}",
+            params=params,
+            timeout=self.timeout,
         )
         if response.status_code == 401:
             raise PermissionError("CEDA API rejected the bearer key (401). Check the Render CEDA_API_KEY secret.")
@@ -63,9 +65,10 @@ class CedaPortalSource:
         rows = payload.get(key, payload.get("data", []))
         return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
 
-    def _catalogues(self, state_name: str) -> tuple[dict[str, int], int, dict[int, str]]:
+    def _catalogues(
+        self, state_name: str
+    ) -> tuple[dict[str, int], dict[str, tuple[int, dict[int, str]]]]:
         commodity_rows = self._data(self._get("agmarknet/commodities"), "commodities")
-        geography_rows = self._data(self._get("agmarknet/geographies"), "geographies")
 
         catalogue: dict[str, int] = {}
         for row in commodity_rows:
@@ -80,29 +83,58 @@ class CedaPortalSource:
             if exact is not None:
                 wanted[target] = exact
                 continue
-            partial = [(name, identifier) for name, identifier in catalogue.items()
-                       if target.casefold() in name]
+            partial = [
+                (name, identifier)
+                for name, identifier in catalogue.items()
+                if target.casefold() in name
+            ]
             if len(partial) == 1:
                 wanted[target] = partial[0][1]
             elif len(partial) > 1:
-                logger.warning("CEDA v1 commodity match for %s is ambiguous; skipping it", target)
+                logger.warning(
+                    "CEDA v1 commodity match for %s is ambiguous; skipping it",
+                    target,
+                )
 
-        selected_state = None
-        districts: dict[int, str] = {}
-        for state in geography_rows:
-            if str(state.get("state_name") or "").casefold() == state_name.casefold():
-                selected_state = int(state["state_id"])
+        if not wanted:
+            raise ValueError(
+                "CEDA v1 commodity catalogue did not contain any configured commodities."
+            )
+
+        # CEDA's geography catalogue is scoped to a commodity. Requesting it
+        # without commodity_id can return an empty geography list.
+        geographies: dict[str, tuple[int, dict[int, str]]] = {}
+        for commodity, commodity_id in wanted.items():
+            geography_rows = self._data(
+                self._get(
+                    "agmarknet/geographies",
+                    params={"commodity_id": commodity_id},
+                ),
+                "geographies",
+            )
+            for state in geography_rows:
+                if str(state.get("state_name") or "").casefold() != state_name.casefold():
+                    continue
+                districts: dict[int, str] = {}
                 for district in state.get("districts") or []:
                     if district.get("district_id") is not None and district.get("district_name"):
                         districts[int(district["district_id"])] = str(district["district_name"])
+                if districts:
+                    geographies[commodity] = (int(state["state_id"]), districts)
                 break
-        if selected_state is None:
-            raise ValueError(f"CEDA v1 geography catalogue did not contain {state_name}.")
-        if not wanted:
-            raise ValueError("CEDA v1 commodity catalogue did not contain any configured commodities.")
-        if not districts:
-            raise ValueError(f"CEDA v1 returned no district catalogue for {state_name}.")
-        return wanted, selected_state, districts
+            if commodity not in geographies:
+                logger.warning(
+                    "CEDA v1 has no %s geography for %s; skipping that commodity",
+                    state_name,
+                    commodity,
+                )
+
+        if not geographies:
+            raise ValueError(
+                f"CEDA v1 geography catalogue did not contain {state_name} "
+                "for any configured commodity."
+            )
+        return wanted, geographies
 
     def _date_range(self, start_date: date | None, end_date: date | None) -> tuple[str, str]:
         end = end_date or date.today()
@@ -121,10 +153,14 @@ class CedaPortalSource:
     def fetch_prices(self, state_name: str = "Telangana",
                      start_date: date | None = None,
                      end_date: date | None = None) -> list[dict[str, Any]]:
-        commodity_ids, state_id, districts = self._catalogues(state_name)
+        commodity_ids, geographies = self._catalogues(state_name)
         from_date, to_date = self._date_range(start_date, end_date)
         records: list[dict[str, Any]] = []
         for commodity, commodity_id in commodity_ids.items():
+            geography = geographies.get(commodity)
+            if geography is None:
+                continue
+            state_id, districts = geography
             payload = {
                 "commodity_id": commodity_id,
                 "state_id": state_id,
@@ -175,10 +211,14 @@ class CedaPortalSource:
     def fetch_quantities(self, state_name: str = "Telangana",
                          start_date: date | None = None,
                          end_date: date | None = None) -> list[dict[str, Any]]:
-        commodity_ids, state_id, districts = self._catalogues(state_name)
+        commodity_ids, geographies = self._catalogues(state_name)
         from_date, to_date = self._date_range(start_date, end_date)
         records: list[dict[str, Any]] = []
         for commodity, commodity_id in commodity_ids.items():
+            geography = geographies.get(commodity)
+            if geography is None:
+                continue
+            state_id, districts = geography
             payload = {
                 "commodity_id": commodity_id,
                 "state_id": state_id,

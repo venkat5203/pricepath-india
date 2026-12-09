@@ -22,8 +22,10 @@ class FakeSession:
     def __init__(self):
         self.headers = {}
         self.posts = []
+        self.gets = []
 
-    def get(self, url, timeout=None):
+    def get(self, url, params=None, timeout=None):
+        self.gets.append((url, params))
         if url.endswith("/agmarknet/commodities"):
             return FakeResponse({"commodities": [
                 {"id": 19, "name": "Onion"},
@@ -32,6 +34,8 @@ class FakeSession:
                 {"id": 22, "name": "Rice"},
             ]})
         if url.endswith("/agmarknet/geographies"):
+            if not params or params.get("commodity_id") not in {19, 20, 21, 22}:
+                return FakeResponse({"geographies": []})
             return FakeResponse({"geographies": [{
                 "state_id": 36,
                 "state_name": "Telangana",
@@ -92,6 +96,11 @@ def test_current_ceda_api_uses_bearer_key_and_district_level_requests(monkeypatc
     )
 
     assert auth_header == "Bearer test-key"
+    geography_queries = [
+        params for url, params in source.session.gets
+        if url.endswith("/agmarknet/geographies")
+    ]
+    assert [params["commodity_id"] for params in geography_queries] == [19, 20, 21, 22]
     onion = next(record for record in records if record["commodity"] == "Onion")
     assert len(records) == 1
     assert onion["source"] == "CEDA_AGMARKNET_V1"
@@ -117,6 +126,11 @@ def test_current_ceda_api_keeps_arrival_quantity_separate_and_unconverted(monkey
     source.session = FakeSession()
 
     records = source.fetch_quantities(state_name="Telangana")
+    geography_queries = [
+        params for url, params in source.session.gets
+        if url.endswith("/agmarknet/geographies")
+    ]
+    assert [params["commodity_id"] for params in geography_queries] == [19, 20, 21, 22]
     onion = next(record for record in records if record["commodity"] == "Onion")
 
     assert len(records) == 1
