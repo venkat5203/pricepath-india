@@ -178,27 +178,51 @@ export default async function handler(request, response) {
       const latestDate = matches.reduce((latest, row) => row.reportDate > latest ? row.reportDate : latest, "");
     const latestMatches = matches.filter((row) => row.reportDate === latestDate)
       .sort((a, b) => a.modalPricePerKg - b.modalPricePerKg);
-    const medianRow = latestMatches[Math.floor(latestMatches.length / 2)];
-    const modalValues = latestMatches.map((row) => row.modalPricePerKg);
-    const lowModal = Math.min(...modalValues);
-    const highModal = Math.max(...modalValues);
-    const markets = [...new Set(latestMatches.map((row) => row.market))];
-    const varietyGradeReports = [...new Set(latestMatches.map((row) =>
-      [row.variety, row.grade].filter(Boolean).join(" / ")
-    ).filter(Boolean))];
+    const middle = Math.floor(latestMatches.length / 2);
+    const medianRow = latestMatches[middle];
+    const byMarket = new Map();
+    for (const row of latestMatches) {
+      if (!byMarket.has(row.market)) byMarket.set(row.market, []);
+      byMarket.get(row.market).push(Number(row.modalPricePerKg));
+    }
+    const marketRates = [...byMarket.entries()].map(([market, values]) => {
+      const ordered = values.sort((a, b) => a - b);
+      const index = Math.floor(ordered.length / 2);
+      const rate = ordered.length % 2 ? ordered[index] : (ordered[index - 1] + ordered[index]) / 2;
+      return { market, rate };
+    });
+    const marketValues = marketRates.map((entry) => entry.rate).sort((a, b) => a - b);
+    const marketMiddle = Math.floor(marketValues.length / 2);
+    const medianModal = marketValues.length % 2
+      ? marketValues[marketMiddle]
+      : Number(((marketValues[marketMiddle - 1] + marketValues[marketMiddle]) / 2).toFixed(2));
+    const lowModal = Math.min(...marketValues);
+    const highModal = Math.max(...marketValues);
+    const reportedLow = Math.min(...latestMatches.map((row) => Number(row.minPricePerKg)));
+    const reportedHigh = Math.max(...latestMatches.map((row) => Number(row.maxPricePerKg)));
+    const markets = marketRates.map((entry) => entry.market);
     const reportCount = latestMatches.length;
     const marketNames = markets.slice(0, 4).join(", ") + (markets.length > 4 ? " and others" : "");
     const locationSummary = markets.length > 1
       ? "Across " + markets.length + " distinct markets (" + reportCount + " variety/grade report rows) in "
         + (selectedDistrict ? selectedDistrict + ", " : "") + selectedState + " on " + latestDate
         + ", market modal rates ranged INR " + lowModal.toFixed(2) + " to INR " + highModal.toFixed(2)
-        + " per kg. Markets: " + marketNames + "."
+        + " per kg. Markets: " + marketNames + ". Reported min-to-max range was INR "
+        + reportedLow.toFixed(2) + " to INR " + reportedHigh.toFixed(2) + " per kg."
       : markets[0] + ": one market, " + reportCount + " variety/grade reports in "
         + (selectedDistrict ? selectedDistrict + ", " : "") + selectedState + " on " + latestDate
-        + "; modal rates across these reported varieties/grades ranged INR " + lowModal.toFixed(2)
-        + " to INR " + highModal.toFixed(2) + " per kg.";
+        + "; modal rates ranged INR " + lowModal.toFixed(2) + " to INR " + highModal.toFixed(2)
+        + " per kg. Reported min-to-max range was INR " + reportedLow.toFixed(2)
+        + " to INR " + reportedHigh.toFixed(2) + " per kg.";
 
-      item = { ...medianRow, sourceKind: "agmarknet-market", locationSummary };
+      item = {
+        ...medianRow,
+        modalPricePerKg: medianModal,
+        minPricePerKg: reportedLow,
+        maxPricePerKg: reportedHigh,
+        sourceKind: "agmarknet-market",
+        locationSummary,
+      };
       sourceKind = "agmarknet-market";
       geography = medianRow.geography;
     }
@@ -313,8 +337,7 @@ export default async function handler(request, response) {
       });
     }
     const selectedRow = (data.items || []).find((row) => row.id === clean(item.id, 180));
-    const selected = selectedRow ? { ...selectedRow, locationSummary: item.locationSummary || "" } : null;
-    if (!selected) {
+    if (!selectedRow) {
       return response.status(404).json({
         mode: "no_data",
         aiAvailable: false,
@@ -322,15 +345,63 @@ export default async function handler(request, response) {
         sources: [{ label: "Government Open Data Platform · daily market prices", url: "https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi" }],
       });
     }
+    const requestedIds = Array.isArray(item.marketReportIds)
+      ? item.marketReportIds.map((value) => clean(value, 180)).filter(Boolean).slice(0, 100)
+      : [];
+    const requestedIdSet = new Set(requestedIds);
+    const groupedRows = requestedIdSet.has(selectedRow.id)
+      ? (data.items || []).filter((row) => requestedIdSet.has(row.id)
+        && row.commodity === selectedRow.commodity
+        && row.state === selectedRow.state
+        && row.district === selectedRow.district
+        && row.reportDate === selectedRow.reportDate)
+      : [selectedRow];
+    const validRows = groupedRows.length ? groupedRows : [selectedRow];
+    const sortedRows = [...validRows].sort((a, b) => a.modalPricePerKg - b.modalPricePerKg);
+    const middle = Math.floor(sortedRows.length / 2);
+    const byMarket = new Map();
+    for (const row of validRows) {
+      if (!byMarket.has(row.market)) byMarket.set(row.market, []);
+      byMarket.get(row.market).push(Number(row.modalPricePerKg));
+    }
+    const marketRates = [...byMarket.entries()].map(([market, values]) => {
+      const ordered = values.sort((a, b) => a - b);
+      const index = Math.floor(ordered.length / 2);
+      const modal = ordered.length % 2 ? ordered[index] : (ordered[index - 1] + ordered[index]) / 2;
+      return { market, modal };
+    });
+    const marketSummary = marketRates.map((entry) =>
+      entry.market + " ₹" + entry.modal.toFixed(2) + "/kg"
+    ).join("; ");
+    const marketModalValues = marketRates.map((entry) => entry.modal).sort((a, b) => a - b);
+    const marketMiddle = Math.floor(marketModalValues.length / 2);
+    const medianModal = marketModalValues.length % 2
+      ? marketModalValues[marketMiddle]
+      : Number(((marketModalValues[marketMiddle - 1] + marketModalValues[marketMiddle]) / 2).toFixed(2));
+    const locationSummary = (byMarket.size > 1
+      ? "Across " + byMarket.size + " markets in "
+      : "At " + marketRates[0].market + " in ")
+      + selectedRow.district + ", " + selectedRow.state + " on " + selectedRow.reportDate
+      + ": " + marketSummary + ". Market-level modal values ranged ₹" + Math.min(...marketModalValues).toFixed(2)
+      + "–₹" + Math.max(...marketModalValues).toFixed(2) + "/kg across " + validRows.length + " report rows.";
+    const selected = {
+      ...sortedRows[middle],
+      modalPricePerKg: medianModal,
+      minPricePerKg: Math.min(...validRows.map((row) => Number(row.minPricePerKg))),
+      maxPricePerKg: Math.max(...validRows.map((row) => Number(row.maxPricePerKg))),
+      marketCount: byMarket.size,
+      reportCount: validRows.length,
+      locationSummary,
+    };
     evidence = selected;
-    fallback = "The Government of India market report for " + selected.commodity + " at "
-      + selected.market + " (" + selected.district + ", " + selected.state + ") records a modal market rate of ₹"
+    fallback = "Government of India AGMARKNET reports for " + selected.commodity + " in "
+      + selected.district + ", " + selected.state + " record a median modal market rate of ₹"
       + Number(selected.modalPricePerKg).toLocaleString("en-IN") + " per kg on " + selected.reportDate
-      + ". The reported market range is ₹" + Number(selected.minPricePerKg).toLocaleString("en-IN")
-      + " to ₹" + Number(selected.maxPricePerKg).toLocaleString("en-IN")
+      + ". " + locationSummary + " The reported min-to-max range across these reports is ₹"
+      + Number(selected.minPricePerKg).toLocaleString("en-IN") + " to ₹"
+      + Number(selected.maxPricePerKg).toLocaleString("en-IN")
       + " per kg. The source reports rupees per quintal; RATEORA divides by 100 to show rupees per kg. "
-      + (selected.locationSummary ? selected.locationSummary + " " : "")
-      + "This is a market-reported reference, not a guaranteed retail-shop price. The report does not establish why the price is at this level.";
+      + "These are market references, not guaranteed retail-shop prices. The reports do not establish why a price is at this level.";
     sources = [
       { label: "Government Open Data Platform · current daily market prices", url: selected.sourceUrl },
       { label: "AGMARKNET · agricultural market information", url: "https://agmarknet.gov.in/" },
@@ -410,9 +481,8 @@ export default async function handler(request, response) {
         : sourceKind === "hood" && evidence.unit === "dozen" ? "dozen" : "kg";
       const isMarketReport = sourceKind === "agmarknet-rbz" || sourceKind === "agmarknet-market";
       const sourceContext = isMarketReport
-        ? clean(evidence.locationSummary, 180) + " Government AGMARKNET market report for " + evidence.market
-          + ", " + evidence.district + ", " + evidence.state
-          + ". Source values are rupees per quintal; RATEORA converts them to rupees per kg by dividing by 100. Modal is a market rate, not a guaranteed retail-shop price."
+        ? clean(evidence.locationSummary, 230)
+          + " AGMARKNET prices are published in ₹/quintal and converted to ₹/kg. This modal is a market reference, not a retail-shop price."
         : sourceKind === "hood" || sourceKind === "hood-vegetable"
           ? "Retailer-listed local selling prices. The typical listed rate and low-to-high range describe a current shop snapshot, not a verified historical change. Delivery charges may not be included."
           : evidence.type === "egg"

@@ -1349,6 +1349,74 @@ function renderVegetableCard(item, index) {
     + '</div></article>';
 }
 
+function medianNumber(values) {
+  const sorted = values.map(Number).filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : Number(((sorted[middle - 1] + sorted[middle]) / 2).toFixed(2));
+}
+
+function groupMarketRowsByCommodity(rows) {
+  const latestByCommodity = new Map();
+  for (const row of rows) {
+    const key = String(row.slug || imageSlug(row.displayName || row.commodity));
+    const current = latestByCommodity.get(key) || "";
+    if (String(row.reportDate || "") > current) latestByCommodity.set(key, String(row.reportDate || ""));
+  }
+
+  const currentRows = rows.filter((row) => {
+    const key = String(row.slug || imageSlug(row.displayName || row.commodity));
+    return String(row.reportDate || "") === latestByCommodity.get(key);
+  });
+  const groups = new Map();
+  for (const row of currentRows) {
+    const key = String(row.slug || imageSlug(row.displayName || row.commodity));
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+
+  return [...groups.values()].map((group) => {
+    const sorted = [...group].sort((a, b) => Number(a.modalPricePerKg) - Number(b.modalPricePerKg));
+    const representative = sorted[Math.floor(sorted.length / 2)];
+    const byMarket = new Map();
+    for (const row of group) {
+      if (!byMarket.has(row.market)) byMarket.set(row.market, []);
+      byMarket.get(row.market).push(row);
+    }
+    const marketBreakdown = [...byMarket.entries()]
+      .map(([market, reports]) => ({
+        market,
+        reportCount: reports.length,
+        modalPricePerKg: medianNumber(reports.map((row) => row.modalPricePerKg)),
+      }))
+      .sort((a, b) => a.market.localeCompare(b.market, "en-IN"));
+    const marketModalValues = marketBreakdown.map((entry) => Number(entry.modalPricePerKg));
+    const marketMedian = medianNumber(marketModalValues);
+    const marketModalLow = Math.min(...marketModalValues);
+    const marketModalHigh = Math.max(...marketModalValues);
+    const marketNames = marketBreakdown.map((entry) => entry.market);
+    const marketText = marketBreakdown.map((entry) =>
+      entry.market + " ₹" + Number(entry.modalPricePerKg).toFixed(2) + "/kg"
+    ).join("; ");
+    const locationSummary = "Across " + marketBreakdown.length + " market" + (marketBreakdown.length === 1 ? "" : "s")
+      + " in " + representative.district + ", " + representative.state + " on " + representative.reportDate
+      + ": " + marketText + ". Reported modal values ranged ₹" + marketModalLow.toFixed(2)
+      + "–₹" + marketModalHigh.toFixed(2) + " per kg across " + group.length + " report rows.";
+    return {
+      ...representative,
+      modalPricePerKg: marketMedian,
+      minPricePerKg: Math.min(...group.map((row) => Number(row.minPricePerKg)).filter((value) => Number.isFinite(value))),
+      maxPricePerKg: Math.max(...group.map((row) => Number(row.maxPricePerKg)).filter((value) => Number.isFinite(value))),
+      marketCount: marketBreakdown.length,
+      reportCount: group.length,
+      marketBreakdown,
+      marketNames,
+      marketReportIds: group.map((row) => row.id),
+      locationSummary,
+    };
+  }).sort((a, b) => String(a.displayName || a.commodity).localeCompare(String(b.displayName || b.commodity), "en-IN"));
+}
+
 function renderVegetableMarketCard(item, index) {
   const askId = "rythu-market-" + item.slug + "-" + index;
   state.assistantItems[askId] = {
@@ -1358,16 +1426,25 @@ function renderVegetableMarketCard(item, index) {
     displayUnit: "kg",
     price: item.modalPricePerKg,
   };
-  const variant = [item.variety, item.grade].filter(Boolean).join(" · ");
+  const marketCount = Number(item.marketCount || 1);
+  const reportCount = Number(item.reportCount || 1);
+  const marketDetails = (item.marketBreakdown || []).map((entry) =>
+    escapeHtml(entry.market.replace(/^RYTHU BAZAR\s*/i, ""))
+      + " " + nonvegMoney(entry.modalPricePerKg, 2) + "/kg"
+  ).join(" · ");
+  const marketHeading = marketCount === 1
+    ? (item.marketBreakdown?.[0]?.market || item.market)
+    : marketCount + " local markets";
+  const rateLabel = marketCount > 1 || reportCount > 1 ? "Median modal" : "Modal rate";
   return '<article class="vegetable-price-card market-report-card">'
     + '<div class="vegetable-photo-wrap">' + vegetableImageMarkup(item)
-    + '<span class="vegetable-photo-tag market-photo-tag">' + escapeHtml(item.marketType || "MARKET REPORT").toUpperCase() + '</span></div>'
+    + '<span class="vegetable-photo-tag market-photo-tag">MARKET REPORT</span></div>'
     + '<div class="vegetable-card-body">'
-    + '<div class="vegetable-card-title"><h3>' + escapeHtml(item.displayName || item.commodity) + '</h3><span>Modal rate</span></div>'
+    + '<div class="vegetable-card-title"><h3>' + escapeHtml(item.displayName || item.commodity) + '</h3><span>' + rateLabel + '</span></div>'
     + '<div class="vegetable-price-main"><strong>' + nonvegMoney(item.modalPricePerKg, 2) + '</strong><span>/ kg</span></div>'
-    + '<div class="market-price-kind">Market modal rate · ₹/quintal converted to ₹/kg</div>'
-    + '<div class="vegetable-range"><span>Min <b>' + nonvegMoney(item.minPricePerKg, 2) + '</b></span><span>Max <b>' + nonvegMoney(item.maxPricePerKg, 2) + '</b></span></div>'
-    + '<div class="market-card-location"><b>' + escapeHtml(item.market) + '</b><small>' + escapeHtml(item.district) + ', ' + escapeHtml(item.state) + (variant ? ' · ' + escapeHtml(variant) : '') + '</small></div>'
+    + '<div class="market-price-kind">Latest reported modal rate · ' + marketCount + ' market' + (marketCount === 1 ? "" : "s") + ' · ' + reportCount + ' report' + (reportCount === 1 ? "" : "s") + '</div>'
+    + '<div class="vegetable-range"><span>Reported low <b>' + nonvegMoney(item.minPricePerKg, 2) + '</b></span><span>Reported high <b>' + nonvegMoney(item.maxPricePerKg, 2) + '</b></span></div>'
+    + '<div class="market-card-location"><b>' + escapeHtml(marketHeading) + '</b><small>' + escapeHtml(marketDetails || (item.district + ", " + item.state)) + '</small></div>'
     + '<div class="vegetable-card-foot"><span>Report ' + escapeHtml(dateLabel(item.reportDate)) + '</span><a href="' + escapeHtml(item.sourceUrl) + '" target="_blank" rel="noreferrer">Official source ↗</a></div>'
     + '<button type="button" class="rate-ask-button vegetable-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this market price</button>'
     + '</div></article>';
@@ -1438,23 +1515,26 @@ function renderVegetableMarketRates() {
 
   const latestDate = allRows.reduce((latest, item) =>
     item.reportDate > latest ? item.reportDate : latest, "");
-  const filtered = allRows.filter((item) => {
+  const filteredRows = allRows.filter((item) => {
     if (state.vegetableMarketFilter && item.market !== state.vegetableMarketFilter) return false;
     if (!query) return true;
     return [
       item.displayName, item.commodity, item.market, item.district, item.state, item.variety,
     ].join(" ").toLocaleLowerCase("en-IN").includes(query);
   });
+  const grouped = groupMarketRowsByCommodity(filteredRows);
+  const totalVegetables = groupMarketRowsByCommodity(allRows).length;
 
   const stale = dataset.status === "stale";
   $("vegetableUpdated").textContent = (stale ? "Last published snapshot" : "Source snapshot")
     + " " + (dataset.updatedTime || dateLabel(dataset.updatedAt))
     + " · " + selectedLocationLabel()
     + " · Report " + dateLabel(latestDate)
-    + " · " + filtered.length + " of " + allRows.length + " market quotes"
+    + " · " + grouped.length + " of " + totalVegetables + " vegetables"
+    + (state.vegetableMarketFilter ? " · " + state.vegetableMarketFilter : " · market reports combined by vegetable")
     + (stale ? " · Snapshot is old" : "");
-  container.innerHTML = filtered.length
-    ? filtered.map(renderVegetableMarketCard).join("")
+  container.innerHTML = grouped.length
+    ? grouped.map(renderVegetableMarketCard).join("")
     : '<div class="daily-empty">No current market quote matches "' + escapeHtml(query) + '" in '
       + escapeHtml(selectedLocationLabel()) + '.</div>';
 }
@@ -1478,8 +1558,8 @@ function renderVegetableRates() {
   }
   const marketCount = $("vegetableMarketCount");
   if (marketCount) {
-    const count = getSelectedMarketRows().length;
-    marketCount.textContent = count ? "(" + count + ")" : "";
+    const count = groupMarketRowsByCommodity(getSelectedMarketRows()).length;
+    marketCount.textContent = count ? "(" + count + " vegetables)" : "";
   }
 
   if (state.vegetableView === "market") {

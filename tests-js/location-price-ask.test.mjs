@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import handler from "../web/api/ask.js";
+import { getFoodMarketRecords } from "../web/lib/market-prices.js";
 
 const OGD_RESOURCE = "https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi";
 
@@ -80,7 +81,9 @@ test("direct AI price question resolves Bengaluru Onion from Karnataka only", as
   assert.match(bridgePayload.geography, /Bengaluru, Karnataka/);
   assert.ok(bridgePayload.latest_price > 0);
   assert.ok(bridgePayload.context.length <= 420);
-  assert.ok(bridgePayload.context.includes("one market, 4 variety/grade reports"));
+  assert.match(bridgePayload.context, /Bengaluru APMC/);
+  assert.match(bridgePayload.context, /AGMARKNET prices are published/);
+  assert.match(bridgePayload.context, /not a retail-shop price/);
   assert.equal(bridgeHeaders["X-Pricepath-AI-Bridge-Token"], "test-bridge-token");
 });
 
@@ -157,4 +160,79 @@ test("direct AI recognises an India-wide commodity but reports no local quote wh
   assert.equal(response.body.mode, "no_local_report");
   assert.match(response.body.answer, /Tomato market report/);
   assert.equal(bridgeCalled, false);
+});
+
+test("AI explanation for a grouped market card uses its same-day local market reports", async () => {
+  const allRows = getFoodMarketRecords().items;
+  const tomatoRows = allRows.filter((row) =>
+    row.state === "Telangana"
+    && row.district === "Hyderabad"
+    && String(row.displayName || row.commodity).toLowerCase() === "tomato"
+  );
+  assert.ok(tomatoRows.length > 1, "snapshot contains multiple Hyderabad tomato market reports");
+  const latestDate = tomatoRows.reduce((latest, row) => row.reportDate > latest ? row.reportDate : latest, "");
+  const rows = tomatoRows.filter((row) => row.reportDate === latestDate);
+  const representative = rows[0];
+  const previousFetch = globalThis.fetch;
+  const previousApiBase = process.env.PRICEPATH_API_BASE_URL;
+  const previousBridgeToken = process.env.AI_EXPLAIN_BRIDGE_TOKEN;
+  let bridgePayload = null;
+  process.env.PRICEPATH_API_BASE_URL = "https://pricepath-test-backend.example";
+  process.env.AI_EXPLAIN_BRIDGE_TOKEN = "test-bridge-token";
+  globalThis.fetch = async (url, options = {}) => {
+    assert.equal(String(url), "https://pricepath-test-backend.example/analytics/explain-external");
+    bridgePayload = JSON.parse(options.body);
+    return new Response(JSON.stringify({
+      mode: "gemini",
+      ai_available: true,
+      model: "gemini-test",
+      explanation: "Combined local market reports checked.",
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  const response = mockResponse();
+  try {
+    await handler({
+      method: "POST",
+      headers: { "x-forwarded-for": "192.0.2.110" },
+      body: {
+        item: {
+          ...representative,
+          sourceKind: "agmarknet-market",
+          marketReportIds: rows.map((row) => row.id),
+        },
+        question: "Explain today's tomato market price.",
+      },
+    }, response);
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousApiBase === undefined) delete process.env.PRICEPATH_API_BASE_URL;
+    else process.env.PRICEPATH_API_BASE_URL = previousApiBase;
+    if (previousBridgeToken === undefined) delete process.env.AI_EXPLAIN_BRIDGE_TOKEN;
+    else process.env.AI_EXPLAIN_BRIDGE_TOKEN = previousBridgeToken;
+  }
+
+  const marketMedians = [...new Map(rows.reduce((map, row) => {
+    if (!map.has(row.market)) map.set(row.market, []);
+    map.get(row.market).push(Number(row.modalPricePerKg));
+    return map;
+  }, new Map())).values()].map((values) => {
+    const sorted = values.sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] : Number(((sorted[middle - 1] + sorted[middle]) / 2).toFixed(2));
+  }).sort((a, b) => a - b);
+  const middle = Math.floor(marketMedians.length / 2);
+  const expectedMedian = marketMedians.length % 2
+    ? marketMedians[middle]
+    : Number(((marketMedians[middle - 1] + marketMedians[middle]) / 2).toFixed(2));
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.mode, "gemini");
+  assert.equal(bridgePayload.source_kind, "agmarknet-market");
+  assert.equal(bridgePayload.latest_price, expectedMedian);
+  assert.equal(bridgePayload.price_range_low, Math.min(...rows.map((row) => Number(row.minPricePerKg))));
+  assert.equal(bridgePayload.price_range_high, Math.max(...rows.map((row) => Number(row.maxPricePerKg))));
+  assert.match(bridgePayload.context, /Across 3 markets/);
+  assert.match(bridgePayload.context, /RYTHU BAZAR/i);
+  assert.match(bridgePayload.context, /not a retail-shop price/);
 });
