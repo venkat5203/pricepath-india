@@ -1356,21 +1356,28 @@ function medianNumber(values) {
   return sorted.length % 2 ? sorted[middle] : Number(((sorted[middle - 1] + sorted[middle]) / 2).toFixed(2));
 }
 
+function marketCommodityKey(row) {
+  return String(row.displayName || row.commodity || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("en-IN");
+}
+
 function groupMarketRowsByCommodity(rows) {
   const latestByCommodity = new Map();
   for (const row of rows) {
-    const key = String(row.slug || imageSlug(row.displayName || row.commodity));
+    const key = marketCommodityKey(row);
     const current = latestByCommodity.get(key) || "";
     if (String(row.reportDate || "") > current) latestByCommodity.set(key, String(row.reportDate || ""));
   }
 
   const currentRows = rows.filter((row) => {
-    const key = String(row.slug || imageSlug(row.displayName || row.commodity));
+    const key = marketCommodityKey(row);
     return String(row.reportDate || "") === latestByCommodity.get(key);
   });
   const groups = new Map();
   for (const row of currentRows) {
-    const key = String(row.slug || imageSlug(row.displayName || row.commodity));
+    const key = marketCommodityKey(row);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }
