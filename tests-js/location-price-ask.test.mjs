@@ -80,6 +80,7 @@ test("direct AI price question resolves Bengaluru Onion from Karnataka only", as
   assert.match(bridgePayload.geography, /Bengaluru, Karnataka/);
   assert.ok(bridgePayload.latest_price > 0);
   assert.ok(bridgePayload.context.length <= 420);
+  assert.ok(bridgePayload.context.includes("one market, 4 variety/grade reports"));
   assert.equal(bridgeHeaders["X-Pricepath-AI-Bridge-Token"], "test-bridge-token");
 });
 

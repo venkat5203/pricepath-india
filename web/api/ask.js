@@ -183,11 +183,21 @@ export default async function handler(request, response) {
     const lowModal = Math.min(...modalValues);
     const highModal = Math.max(...modalValues);
     const markets = [...new Set(latestMatches.map((row) => row.market))];
-    const locationSummary = latestMatches.length > 1
-      ? "Across " + latestMatches.length + " reported markets in " + (selectedDistrict ? selectedDistrict + ", " : "") + selectedState
-        + " on " + latestDate + ", modal rates ranged from INR " + lowModal.toFixed(2) + " to INR " + highModal.toFixed(2)
-        + " per kg. Reported markets include " + markets.slice(0, 4).join(", ") + (markets.length > 4 ? " and others." : ".")
-      : "The latest matching market report is from " + medianRow.market + ", " + medianRow.district + ", " + medianRow.state + ".";
+    const varietyGradeReports = [...new Set(latestMatches.map((row) =>
+      [row.variety, row.grade].filter(Boolean).join(" / ")
+    ).filter(Boolean))];
+    const reportCount = latestMatches.length;
+    const marketNames = markets.slice(0, 4).join(", ") + (markets.length > 4 ? " and others" : "");
+    const locationSummary = markets.length > 1
+      ? "Across " + markets.length + " distinct markets (" + reportCount + " variety/grade report rows) in "
+        + (selectedDistrict ? selectedDistrict + ", " : "") + selectedState + " on " + latestDate
+        + ", market modal rates ranged INR " + lowModal.toFixed(2) + " to INR " + highModal.toFixed(2)
+        + " per kg. Markets: " + marketNames + "."
+      : markets[0] + ": one market, " + reportCount + " variety/grade reports in "
+        + (selectedDistrict ? selectedDistrict + ", " : "") + selectedState + " on " + latestDate
+        + "; modal rates across these reported varieties/grades ranged INR " + lowModal.toFixed(2)
+        + " to INR " + highModal.toFixed(2) + " per kg.";
+
       item = { ...medianRow, sourceKind: "agmarknet-market", locationSummary };
       sourceKind = "agmarknet-market";
       geography = medianRow.geography;
@@ -400,8 +410,9 @@ export default async function handler(request, response) {
         : sourceKind === "hood" && evidence.unit === "dozen" ? "dozen" : "kg";
       const isMarketReport = sourceKind === "agmarknet-rbz" || sourceKind === "agmarknet-market";
       const sourceContext = isMarketReport
-        ? "Government AGMARKNET market report for " + evidence.market + ", " + evidence.district + ", " + evidence.state
-          + ". The source values are rupees per quintal; RATEORA converts them to rupees per kg by dividing by 100. Modal is a market-reported rate, not a guaranteed retail-shop price. " + clean(evidence.locationSummary, 220)
+        ? clean(evidence.locationSummary, 180) + " Government AGMARKNET market report for " + evidence.market
+          + ", " + evidence.district + ", " + evidence.state
+          + ". Source values are rupees per quintal; RATEORA converts them to rupees per kg by dividing by 100. Modal is a market rate, not a guaranteed retail-shop price."
         : sourceKind === "hood" || sourceKind === "hood-vegetable"
           ? "Retailer-listed local selling prices. The typical listed rate and low-to-high range describe a current shop snapshot, not a verified historical change. Delivery charges may not be included."
           : evidence.type === "egg"
