@@ -19,7 +19,7 @@ function cleanText(value) {
     .replace(/&#8377;|&#x20b9;|&rupee;/gi, "₹")
     .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#x27;|&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/\s+/g, " ")
@@ -148,7 +148,7 @@ const HOOD_PAGES = [
     itemType: "eggs",
     url: "https://thehoodapp.in/price/eggs",
     unit: "dozen",
-    meaning: "Retail selling prices across live local shops. Per-dozen rate; delivery is not included.",
+    meaning: "Retail selling prices for white farm eggs across participating Hyderabad shops. Rates are normalized per dozen; delivery is not included.",
   },
   {
     id: "hood-chicken",
@@ -156,7 +156,7 @@ const HOOD_PAGES = [
     itemType: "chicken",
     url: HOOD_CHICKEN,
     unit: "kg",
-    meaning: "Retail selling prices for dressed chicken curry cut across live local shops. Delivery is not included.",
+    meaning: "Retail selling prices for the listed chicken cut across participating Hyderabad shops. Rates are normalized per kg; delivery is not included.",
   },
   {
     id: "hood-mutton",
@@ -164,7 +164,7 @@ const HOOD_PAGES = [
     itemType: "mutton",
     url: HOOD_MUTTON,
     unit: "kg",
-    meaning: "Retail selling prices for mutton curry cut across live local shops. Delivery is not included.",
+    meaning: "Retail selling prices for the listed mutton cut across participating Hyderabad shops. Rates are normalized per kg; delivery is not included.",
   },
 ];
 
@@ -183,55 +183,135 @@ function getMetaDescription(html) {
   return "";
 }
 
-function parseHoodCard(config, html) {
-  const plain = cleanText(
-    html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " "),
-  );
-  const summary = plain.match(
-    /Lowest\s+â‚¹?\s*([\d,]+)\s+Typical\s+â‚¹?\s*([\d,]+)\s+Highest\s+â‚¹?\s*([\d,]+)\s+Per\s+(kg|dozen)/i,
-  );
-  if (!summary) return null;
+export function parseHoodCard(config, html, options = {}) {
+  let dataset = null;
+  for (const jsonLd of html.matchAll(
+    /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+  )) {
+    try {
+      const structured = JSON.parse(jsonLd[1]);
+      const graph = Array.isArray(structured["@graph"]) ? structured["@graph"] : [structured];
+      dataset = graph.find((item) =>
+        String(item["@type"] || "").toLowerCase() === "dataset",
+      ) || dataset;
+      if (dataset) break;
+    } catch (_error) {
+      continue;
+    }
+  }
+  if (!dataset) return [];
 
-  const updated = plain.match(
-    /Updated\s+(\d{1,2}\s+\w+\s+\d{4}),\s*(\d{1,2}:\d{2}\s*(?:am|pm))/i,
-  );
-  const description = getMetaDescription(html);
-  const shopCount = description.match(/(\d+)\s+local shops/i) || plain.match(/(\d+)\s+shops?\s+on\s+Hood/i);
-  const dateValue = updated ? updated[1] : "";
-  const reportDate = dateValue
-    ? new Date(dateValue + " 12:00:00 GMT+0530").toISOString().slice(0, 10)
-    : null;
-  const toNumber = (value) => Number(String(value).replace(/,/g, ""));
-  const lowest = toNumber(summary[1]);
-  const typical = toNumber(summary[2]);
-  const highest = toNumber(summary[3]);
-  if (![lowest, typical, highest].every(Number.isFinite)) return null;
-  if (lowest > typical || typical > highest || lowest <= 0) return null;
+  const reportDate = String(dataset.temporalCoverage || dataset.dateModified || "").slice(0, 10);
+  const modifiedAt = String(dataset.dateModified || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(reportDate) || !Number.isFinite(Date.parse(modifiedAt))) {
+    return [];
+  }
 
-  return {
-    id: config.id,
-    commodity: config.product,
-    geography: "Hyderabad, India",
-    city: "Hyderabad",
-    category: config.itemType,
-    source: "Hood",
-    sourceUrl: config.url,
-    reportDate,
-    updatedTime: updated ? updated[2] : "",
-    shopCount: shopCount ? Number(shopCount[1]) : null,
-    lowest,
-    typical,
-    highest,
-    unit: config.unit,
-    displayUnit: config.unit === "dozen" ? "dozen" : "kg",
-    rateMeaning: config.meaning,
-    sourceDescription: description,
-    isRetailPrice: true,
-  };
+  const now = options.now instanceof Date ? options.now : new Date();
+  const today = now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const reportAgeDays = Math.floor(
+    (Date.parse(today + "T00:00:00Z") - Date.parse(reportDate + "T00:00:00Z")) / 86400000,
+  );
+  if (reportAgeDays < 0 || reportAgeDays > 2) return [];
+
+  const updatedTime = new Date(modifiedAt).toLocaleTimeString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+  }) + " IST";
+  const parseAmounts = (value) => [...String(value || "").matchAll(
+    /(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)/gi,
+  )].map((match) => Number(match[1].replace(/,/g, "")));
+
+  const output = [];
+  for (const detail of html.matchAll(/<details\b[^>]*>([\s\S]*?)<\/details>/gi)) {
+    const block = detail[1];
+    const heading = block.match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/i);
+    if (!heading) continue;
+
+    const productName = cleanText(heading[1].split(/<span\b/i)[0]);
+    const summaryHtml = (heading[1].match(/<span\b[^>]*>([\s\S]*?)<\/span>/i) || [])[1] || "";
+    const summaryText = cleanText(summaryHtml);
+    const summaryAmounts = parseAmounts(summaryText);
+    const reportedShopCount = Number((summaryText.match(/(\d+)\s+shops?/i) || [])[1] || 0);
+    if (!productName || summaryAmounts.length < 3 || !reportedShopCount) continue;
+
+    const [lowest, highest, typical] = summaryAmounts;
+    if (![lowest, typical, highest].every((value) => Number.isFinite(value) && value > 0)
+        || lowest > typical || typical > highest) continue;
+
+    const table = block.match(/<table\b[^>]*>([\s\S]*?)<\/table>/i);
+    if (!table) continue;
+
+    const shops = [];
+    for (const rowMatch of table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+      const cells = [...rowMatch[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)];
+      if (cells.length < 2) continue;
+
+      const anchor = cells[0][1].match(
+        /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i,
+      );
+      if (!anchor) continue;
+
+      const subline = cells[0][1].match(/<span\b[^>]*>([\s\S]*?)<\/span>/i);
+      const subtitle = cleanText(subline?.[1] || "");
+      const locationParts = subtitle.split(/\s*[·•]\s*/);
+      const priceText = cleanText(cells[1][1]);
+      const shopAmounts = parseAmounts(priceText);
+      const price = shopAmounts[0];
+      if (!Number.isFinite(price) || price <= 0) continue;
+
+      const packMatch = priceText.match(/for\s+([\d.]+)\s*(piece|pieces|kg|g|gram|grams|dozen)\b/i);
+      const packPrice = shopAmounts.length > 1 ? shopAmounts[1] : null;
+      const storeUrl = new URL(anchor[1], "https://thehoodapp.in").toString();
+      const storeSlug = new URL(storeUrl).pathname.split("/").filter(Boolean).pop() || "";
+
+      shops.push({
+        id: storeSlug,
+        name: cleanText(anchor[2]),
+        area: locationParts[0] || "",
+        productDescription: locationParts.slice(1).join(" · "),
+        storeUrl,
+        price,
+        priceUnit: config.unit,
+        packPrice: Number.isFinite(packPrice) ? packPrice : null,
+        packQuantity: packMatch ? Number(packMatch[1]) : null,
+        packUnit: packMatch ? packMatch[2].toLowerCase() : "",
+        packDescription: packMatch ? packMatch[1] + " " + packMatch[2].toLowerCase() : "",
+        sourcePriceText: priceText,
+      });
+    }
+
+    if (!shops.length) continue;
+    const idSlug = productName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    output.push({
+      id: config.itemType + "-" + idSlug,
+      commodity: productName,
+      geography: "Hyderabad, Telangana, India",
+      city: "Hyderabad",
+      category: config.itemType,
+      source: "Hood",
+      sourceUrl: config.url,
+      reportDate,
+      updatedAt: modifiedAt,
+      updatedTime,
+      lowest,
+      typical,
+      highest,
+      unit: config.unit,
+      displayUnit: config.unit,
+      shopCount: shops.length,
+      reportedShopCount,
+      shops,
+      rateMeaning: config.meaning
+        + " Prices are the named shops' own listings. Delivery is not included.",
+      isRetailPrice: true,
+      priceLayer: "local_shop_retail",
+    });
+  }
+
+  return output;
 }
-
 
 
 function parseHoodVegetableRates(html) {
@@ -412,22 +492,53 @@ async function fetchHoodRates() {
           "user-agent": "Mozilla/5.0 (compatible; PRICEPATHIndia/1.0)",
           accept: "text/html",
         },
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw new Error("Hood returned " + response.status);
-      const html = await response.text();
-      return parseHoodCard(page, html);
+      return parseHoodCard(page, await response.text());
     } catch (_error) {
-      return null;
+      return [];
     }
   }));
-  return results.filter(Boolean);
+  return results.flat();
 }
 
-async function load() {
+let cachedHoodRates = null;
+let cachedHoodRatesAt = 0;
+let pendingHoodRates = null;
+const HOOD_RATE_CACHE_MS = 5 * 60 * 1000;
+const HOOD_RATE_STALE_MS = 6 * 60 * 60 * 1000;
+
+async function getHoodRates(options = {}) {
+  const now = Date.now();
+  if (!options.forceRefresh && cachedHoodRates
+      && now - cachedHoodRatesAt < HOOD_RATE_CACHE_MS) {
+    return cachedHoodRates;
+  }
+  if (!pendingHoodRates) {
+    pendingHoodRates = fetchHoodRates()
+      .then((items) => {
+        if (items.length) {
+          cachedHoodRates = items;
+          cachedHoodRatesAt = Date.now();
+          return items;
+        }
+        if (cachedHoodRates && Date.now() - cachedHoodRatesAt < HOOD_RATE_STALE_MS) {
+          return cachedHoodRates.map((item) => ({ ...item, status: "stale" }));
+        }
+        return [];
+      })
+      .finally(() => {
+        pendingHoodRates = null;
+      });
+  }
+  return pendingHoodRates;
+}
+
+async function load(options = {}) {
   const [poultryResult, localShopRates, vegetableRates] = await Promise.all([
     fetchPoultry().then((value) => ({ value, error: null })).catch((error) => ({ value: null, error })),
-    fetchHoodRates(),
+    getHoodRates(options),
     getHoodVegetableRates(),
   ]);
   const poultry = poultryResult.value;
@@ -450,7 +561,9 @@ async function load() {
     broilers: poultry?.broilers || [],
     cullBirds: poultry?.cullBirds || [],
     localShopRates,
-    localShopStatus: localShopRates.length === HOOD_PAGES.length ? "ok" : "partial",
+    localShopStatus: HOOD_PAGES.every((page) =>
+      localShopRates.some((item) => item.category === page.itemType)
+    ) ? "ok" : localShopRates.length ? "partial" : "unavailable",
     vegetableRates,
     vegetableRateStatus: vegetableRates?.status === "stale" ? "stale" : vegetableRates?.items?.length ? "ok" : "unavailable",
     fish: {
@@ -479,7 +592,7 @@ export async function getNonvegData(options = {}) {
   const now = Date.now();
   if (!options.forceRefresh && cachedData && now - cachedAt < 5 * 60 * 1000) return cachedData;
   if (!pending) {
-    pending = load()
+    pending = load(options)
       .then((data) => {
         cachedData = data;
         cachedAt = Date.now();

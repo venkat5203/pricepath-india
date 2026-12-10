@@ -1101,3 +1101,30 @@ html[data-theme="dark"] .rate-item-photo-credit,html[data-theme="dark"] .veg-pho
   .live-price-ask-form input{grid-column:1;grid-row:2}
   .live-price-ask-form button{grid-column:2;grid-row:2}
 }
+
+/* Named shop prices */
+
+.hood-unit-note{margin:-5px 0 10px;color:var(--muted);font-size:8px}
+.hood-shop-section{margin:11px 0 9px;padding-top:10px;border-top:1px solid var(--line)}
+.hood-shop-section-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;color:var(--ink);font-size:9px;font-weight:800}
+.hood-shop-section-title span{color:var(--muted);font-size:8px;font-weight:600}
+.hood-shop-list{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.hood-shop-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.hood-shop-info{display:grid;gap:3px;min-width:0}
+.hood-shop-info a{color:var(--ink);font-size:9px;font-weight:800;text-decoration:none}
+.hood-shop-info a:hover{text-decoration:underline}
+.hood-shop-info a span{color:var(--muted);font-size:8px}
+.hood-shop-info small,.hood-shop-pack{color:var(--muted);font-size:7px;line-height:1.45}
+.hood-shop-price{display:grid;justify-items:end;gap:3px;flex:0 0 auto;text-align:right}
+.hood-shop-price b{color:var(--ink);font-size:9px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hood-more-shops{margin-top:8px}
+.hood-more-shops summary{cursor:pointer;color:var(--accent-strong,var(--ink));font-size:8px;font-weight:800}
+.hood-more-shops .hood-shop-list{margin-top:4px}
+.nonveg-reference-heading{margin-top:12px}
+html[data-theme="dark"] .hood-shop-row{border-color:var(--line)}
+
+.hood-extra-products{grid-column:1/-1;margin-top:4px;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft)}
+.hood-extra-products>summary{cursor:pointer;color:var(--ink);font-size:10px;font-weight:850}
+.hood-extra-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+@media(max-width:950px){.hood-extra-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.hood-extra-grid{grid-template-columns:1fr}}

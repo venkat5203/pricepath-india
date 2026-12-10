@@ -14,7 +14,7 @@ export default async function handler(request, response) {
   } catch (_error) {
     return response.status(502).json({
       status: "unavailable",
-      message: "The poultry publisher did not return a usable dated rate report. Open the source page to check its latest rates.",
+      message: "The food-price publishers did not return a usable dated report. Open the source pages to check their latest listings.",
       sourceUrl: "https://eggandchickenrates.in/",
       fish: {
         available: true,

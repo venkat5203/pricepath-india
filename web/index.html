@@ -12,7 +12,7 @@
 <meta name="application-name" content="RATEORA">
 <meta property="og:title" content="RATEORA - Everyday food prices, clearly">
 <meta property="og:description" content="Daily food prices, clearer context and practical answers for everyday households.">
-<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/styles.css?v=20261210-shop-prices">
 </head>
 <body>
 <div class="shell">
@@ -143,7 +143,7 @@
         <div>
           <span class="eyebrow">EGGS &#183; POULTRY &#183; FISH &#183; MEAT</span>
           <h2 id="nonveg-title">Everyday protein prices</h2>
-          <p>Live retail prices for eggs, chicken and mutton, plus clearly labelled egg and poultry wholesale references.</p>
+          <p>Named local shop prices first, with each seller and pack price shown. Wholesale and live-bird references are kept separate below.</p>
         </div>
         <label class="nonveg-city-picker" for="nonvegCity">
           <span>Market</span>
@@ -152,25 +152,32 @@
           </select>
         </label>
       </div>
-      <div class="nonveg-status-row">
-        <span id="nonvegUpdated" class="nonveg-updated">Checking the latest poultry rate report&hellip;</span>
-        <a href="https://eggandchickenrates.in/how-we-collect-rates/" target="_blank" rel="noreferrer">How these rates are collected</a>
-      </div>
-      <div id="nonvegCards" class="nonveg-rate-grid" aria-live="polite">
-        <div class="daily-loading">Loading dated egg and broiler market rates&hellip;</div>
-      </div>
       <div class="hood-rates-block">
         <div class="nonveg-local-subhead">
           <div>
-            <span class="eyebrow">WHAT LOCAL SHOPS CHARGE</span>
-            <h3>Hyderabad retail prices</h3>
-            <p>Typical shop price and the current low-to-high range, based on retailer listings.</p>
+            <span class="eyebrow">NAMED LOCAL SHOPS · SELLER-LISTED PRICES</span>
+            <h3>What shops actually charge</h3>
+            <p>Each card shows the typical price, the range, and named shops with their own listed price and pack size.</p>
           </div>
           <span id="hoodUpdated" class="nonveg-updated">Checking local shop prices&hellip;</span>
         </div>
         <div id="hoodCards" class="nonveg-rate-grid" aria-live="polite">
-          <div class="daily-loading">Loading local egg, chicken and mutton prices&hellip;</div>
+          <div class="daily-loading">Loading named egg, chicken and mutton shop prices&hellip;</div>
         </div>
+      </div>
+      <div class="nonveg-status-row">
+        <span id="nonvegUpdated" class="nonveg-updated">Checking wholesale and poultry trade references&hellip;</span>
+        <a href="https://eggandchickenrates.in/how-we-collect-rates/" target="_blank" rel="noreferrer">How trade references are collected</a>
+      </div>
+      <div class="nonveg-local-subhead nonveg-reference-heading">
+        <div>
+          <span class="eyebrow">WHOLESALE & LIVE-BIRD REFERENCES</span>
+          <h3>Market rates · not a shop bill</h3>
+          <p>These figures are upstream trade references. Use the named shop prices above to understand what a household actually pays.</p>
+        </div>
+      </div>
+      <div id="nonvegCards" class="nonveg-rate-grid" aria-live="polite">
+        <div class="daily-loading">Loading dated egg and broiler market references&hellip;</div>
       </div>
       <div class="nonveg-source-grid">
         <article class="nonveg-source-card fish-source-card">
@@ -352,7 +359,7 @@
     </footer>
   </main>
 </div>
-<script src="/app.js?v=20261210-market-card-dedupe" defer></script>
+<script src="/app.js?v=20261210-hyderabad-shop-prices" defer></script>
 <dialog id="priceAiDialog" class="price-ai-dialog" aria-labelledby="priceAiTitle">
   <div class="ai-dialog-inner">
     <header class="ai-dialog-header">

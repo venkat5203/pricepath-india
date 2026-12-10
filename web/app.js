@@ -1787,40 +1787,86 @@ function renderNonvegCard(item, index) {
 function renderHoodRateCard(item, index) {
   const askId = "hood-" + item.id + "-" + index;
   state.assistantItems[askId] = { ...item, id: item.id, sourceKind: "hood" };
-  const unit = item.unit === "dozen" ? "dozen" : "kg";
-  const range = nonvegMoney(item.lowest, 0) + " – " + nonvegMoney(item.highest, 0);
-  const typical = nonvegMoney(item.typical, 0);
-  const count = item.shopCount == null ? "Live shops" : item.shopCount + " shops";
+  const isEgg = item.category === "eggs";
+  const divisor = isEgg ? 12 : 1;
+  const unit = isEgg ? "egg" : "kg";
+  const displayValue = (value) => Number(value / divisor);
+  const typical = nonvegMoney(displayValue(item.typical), 2);
+  const low = nonvegMoney(displayValue(item.lowest), 2);
+  const high = nonvegMoney(displayValue(item.highest), 2);
+  const shops = Array.isArray(item.shops) ? item.shops : [];
+  const renderShop = (shop) => {
+    const rate = isEgg
+      ? nonvegMoney(shop.price, 0) + " / dozen · " + nonvegMoney(shop.price / 12, 2) + " each"
+      : nonvegMoney(shop.price, 0) + " / kg";
+    const pack = shop.packPrice != null && shop.packDescription
+      ? '<small class="hood-shop-pack">' + nonvegMoney(shop.packPrice, 0) + ' for ' + escapeHtml(shop.packDescription) + '</small>'
+      : "";
+    return '<li class="hood-shop-row"><div class="hood-shop-info"><a href="' + escapeHtml(shop.storeUrl) + '" target="_blank" rel="noreferrer">'
+      + escapeHtml(shop.name) + ' <span aria-hidden="true">↗</span></a><small>'
+      + escapeHtml([shop.area, shop.productDescription].filter(Boolean).join(" · ")) + '</small></div>'
+      + '<div class="hood-shop-price"><b>' + rate + '</b>' + pack + '</div></li>';
+  };
+  const visibleShops = shops.slice(0, 3);
+  const remainingShops = shops.slice(3);
+  const moreShops = remainingShops.length
+    ? '<details class="hood-more-shops"><summary>See ' + remainingShops.length + ' more shop prices</summary>'
+      + '<ul class="hood-shop-list">' + remainingShops.map(renderShop).join("") + '</ul></details>'
+    : "";
+  const stale = item.status === "stale";
   return '<article class="nonveg-rate-card hood-retail-card">'
     + '<div class="nonveg-card-top"><div class="nonveg-product"><span class="nonveg-product-icon" aria-hidden="true">'
-    + (item.category === "eggs" ? "🥚" : item.category === "chicken" ? "🍗" : "🍖")
-    + '</span><div><b>' + escapeHtml(item.commodity) + '</b><small>Hyderabad · Retail shop prices</small></div></div>'
+    + (isEgg ? "🥚" : item.category === "chicken" ? "🍗" : "🍖")
+    + '</span><div><b>' + escapeHtml(item.commodity) + '</b><small>Hyderabad · ' + escapeHtml(item.shopCount) + ' named shops</small></div></div>'
     + '<span class="hood-retail-pill">SHOP PRICE</span></div>'
-    + '<div class="hood-price-main"><strong>' + typical + '</strong><span>/ ' + unit + '</span></div>'
-    + '<div class="hood-price-range"><span>Low <b>' + nonvegMoney(item.lowest, 0) + '</b></span><span>High <b>' + nonvegMoney(item.highest, 0) + '</b></span></div>'
+    + '<div class="hood-price-main"><strong>' + typical + '</strong><span>/ ' + unit + (isEgg ? " · typical" : "") + '</span></div>'
+    + (isEgg ? '<p class="hood-unit-note">Typical shop listing: ' + nonvegMoney(item.typical, 0) + ' per dozen</p>' : "")
+    + '<div class="hood-price-range"><span>Low <b>' + low + '</b></span><span>High <b>' + high + '</b></span></div>'
+    + '<div class="hood-shop-section"><div class="hood-shop-section-title">Actual shop listings <span>' + shops.length + ' shops</span></div>'
+    + '<ul class="hood-shop-list">' + visibleShops.map(renderShop).join("") + '</ul>' + moreShops + '</div>'
     + '<p class="nonveg-meaning">' + escapeHtml(item.rateMeaning) + '</p>'
-    + '<div class="nonveg-card-footer"><span>' + count + ' · <b>' + escapeHtml(dateLabel(item.reportDate)) + '</b>'
+    + '<div class="nonveg-card-footer"><span>' + (stale ? "Last successful listing · " : "Shop listings · ")
+    + '<b>' + escapeHtml(dateLabel(item.reportDate)) + '</b>'
     + (item.updatedTime ? ' · ' + escapeHtml(item.updatedTime) : '') + '</span>'
     + '<a href="' + escapeHtml(item.sourceUrl) + '" target="_blank" rel="noreferrer">Source ↗</a></div>'
     + '<button type="button" class="rate-ask-button nonveg-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this price</button>'
     + '</article>';
 }
-
 function renderHoodRates() {
   const data = state.nonvegData;
   const container = $("hoodCards");
   if (!container) return;
   const rows = data?.localShopRates || [];
+  if (state.nonvegCity !== "Hyderabad") {
+    container.innerHTML = '<div class="daily-empty">Named shop listings are currently available for Hyderabad only. RATEORA will not substitute another city\'s shop prices. <a href="https://thehoodapp.in/price" target="_blank" rel="noreferrer">Open Hood prices</a>.</div>';
+    $("hoodUpdated").textContent = "No verified shop feed for " + state.nonvegCity;
+    return;
+  }
   if (!rows.length) {
-    container.innerHTML = '<div class="daily-empty">Local shop prices are temporarily unavailable. <a href="https://thehoodapp.in/price" target="_blank" rel="noreferrer">Open Hood prices</a>.</div>';
+    container.innerHTML = '<div class="daily-empty">Named local shop prices are temporarily unavailable. <a href="https://thehoodapp.in/price" target="_blank" rel="noreferrer">Open Hood prices</a>.</div>';
     $("hoodUpdated").textContent = "Shop price source unavailable";
     return;
   }
   const latest = rows.reduce((max, item) => String(item.reportDate || "") > max ? String(item.reportDate) : max, "");
   const updateTimes = [...new Set(rows.map((item) => item.updatedTime).filter(Boolean))];
-  $("hoodUpdated").textContent = "Shop listings · " + dateLabel(latest)
-    + (updateTimes.length ? " · updated " + updateTimes[0] : "");
-  container.innerHTML = rows.map(renderHoodRateCard).join("");
+  $("hoodUpdated").textContent = rows.length + " product listings · " + dateLabel(latest)
+    + (updateTimes.length ? " · latest source update " + updateTimes[0] : "");
+  const featuredNames = new Set([
+    "white eggs (farm)",
+    "chicken curry cut (skinless)",
+    "chicken boneless",
+    "whole chicken (with skin)",
+    "whole chicken (skinless)",
+    "mutton curry cut",
+    "mutton boneless",
+  ]);
+  const featured = rows.filter((item) => featuredNames.has(String(item.commodity).toLowerCase()));
+  const additional = rows.filter((item) => !featuredNames.has(String(item.commodity).toLowerCase()));
+  const moreProducts = additional.length
+    ? '<details class="hood-extra-products"><summary>More chicken cuts and meat options · ' + additional.length + ' products</summary>'
+      + '<div class="hood-extra-grid">' + additional.map(renderHoodRateCard).join("") + '</div></details>'
+    : "";
+  container.innerHTML = featured.map(renderHoodRateCard).join("") + moreProducts;
 }
 
 function renderNonvegRates() {
@@ -1832,8 +1878,8 @@ function renderNonvegRates() {
   const rows = [...eggs.slice(0, 1), ...broilers.slice(0, 1)];
   const updated = data.provider?.updatedTime ? " - Publisher update " + data.provider.updatedTime : "";
   $("nonvegUpdated").textContent = data.provider
-    ? "Poultry trade report " + dateLabel(data.provider.reportDate) + updated
-      + " - " + (data.eggs.length + data.broilers.length) + " market rates"
+    ? "Wholesale / live-bird trade reference " + dateLabel(data.provider.reportDate) + updated
+      + " · not shop prices"
     : "Poultry trade report temporarily unavailable";
   $("nonvegCards").innerHTML = rows.length
     ? rows.map(renderNonvegCard).join("")

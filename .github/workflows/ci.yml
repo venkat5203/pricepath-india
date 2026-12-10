@@ -52,4 +52,4 @@ jobs:
           node --check web/lib/market-prices.js
 
       - name: Test nationwide market and location-aware AI flows
-        run: node --test tests-js/market-prices.test.mjs tests-js/location-price-ask.test.mjs tests-js/market-card-grouping.test.mjs
+        run: node --test tests-js/market-prices.test.mjs tests-js/location-price-ask.test.mjs tests-js/market-card-grouping.test.mjs tests-js/nonveg-shop-prices.test.mjs
