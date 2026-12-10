@@ -1,4 +1,4 @@
-const POULTRY_HOME = "https://eggandchickenrates.in/";
+﻿const POULTRY_HOME = "https://eggandchickenrates.in/";
 const POULTRY_METHOD = "https://eggandchickenrates.in/how-we-collect-rates/";
 const NFDB_DASHBOARD = "https://fmpisnfdb.in/prices/dashboard";
 const NFDB_TELANGANA_MARKETS = "https://fmpisnfdb.in/markets/listing/25";
@@ -35,7 +35,7 @@ function extractClassBlock(html, className) {
 }
 
 function parseMoney(html) {
-  const match = String(html || "").match(/₹\s*([\d,]+(?:\.\d{1,2})?)/);
+  const match = String(html || "").match(/â‚¹\s*([\d,]+(?:\.\d{1,2})?)/);
   return match ? Number(match[1].replace(/,/g, "")) : null;
 }
 
@@ -188,7 +188,7 @@ function parseHoodCard(config, html) {
       .replace(/<style[\s\S]*?<\/style>/gi, " "),
   );
   const summary = plain.match(
-    /Lowest\s+₹?\s*([\d,]+)\s+Typical\s+₹?\s*([\d,]+)\s+Highest\s+₹?\s*([\d,]+)\s+Per\s+(kg|dozen)/i,
+    /Lowest\s+â‚¹?\s*([\d,]+)\s+Typical\s+â‚¹?\s*([\d,]+)\s+Highest\s+â‚¹?\s*([\d,]+)\s+Per\s+(kg|dozen)/i,
   );
   if (!summary) return null;
 
@@ -269,7 +269,7 @@ function parseHoodVegetableRates(html) {
   const table = html.slice(tableStart, tableEnd);
 
   const amount = (cell) => {
-    const match = cleanText(cell).match(/₹?\s*([\d,]+(?:\.\d{1,2})?)/);
+    const match = cleanText(cell).match(/â‚¹?\s*([\d,]+(?:\.\d{1,2})?)/);
     return match ? Number(match[1].replace(/,/g, "")) : null;
   };
   const items = [];
@@ -321,7 +321,7 @@ function parseHoodVegetableRates(html) {
       shopCount,
       unit: "kg",
       displayUnit: "kg",
-      rateMeaning: "Typical (median) shop selling price across participating Hyderabad shops. This is not a Rythu Bazaar or wholesale quote.",
+      rateMeaning: "Typical shop selling price listed by participating Hyderabad retailers. This is not a Rythu Bazaar or wholesale quote.",
       isRetailPrice: true,
       priceLayer: "local_shop_retail",
     });
@@ -343,7 +343,7 @@ function parseHoodVegetableRates(html) {
     }) + " IST",
     unit: "kg",
     items,
-    rateMeaning: "Retailer-listed local selling prices normalized per kg. The typical price is the median across the shops that currently list the item; the low and high values show the observed range. Prices exclude delivery.",
+    rateMeaning: "Retailer-listed local selling prices normalized per kg. The typical price is the source-reported typical listing; the low and high values show the observed range. Prices exclude delivery.",
   };
 }
 
@@ -414,7 +414,7 @@ async function load() {
     vegetableRateStatus: vegetableRates?.items?.length ? "ok" : "unavailable",
     fish: {
       available: true,
-      source: "National Fisheries Development Board · Fish Market Price Information System",
+      source: "National Fisheries Development Board Â· Fish Market Price Information System",
       url: NFDB_DASHBOARD,
       telanganaMarketList: NFDB_TELANGANA_MARKETS,
       marketSummary: "Telangana has 8 retail and 5 wholesale markets listed. Market, species, size and report date must be selected in the official portal.",
@@ -434,15 +434,32 @@ async function load() {
   };
 }
 
-export async function getNonvegData() {
+export async function getNonvegData(options = {}) {
   const now = Date.now();
-  if (cachedData && now - cachedAt < 5 * 60 * 1000) return cachedData;
+  if (!options.forceRefresh && cachedData && now - cachedAt < 5 * 60 * 1000) return cachedData;
   if (!pending) {
     pending = load()
       .then((data) => {
         cachedData = data;
         cachedAt = Date.now();
         return data;
+      })
+      .catch((error) => {
+        // A refresh must not erase the last successful dated snapshot.
+        if (!cachedData) throw error;
+        const staleData = {
+          ...cachedData,
+          freshnessStatus: "stale",
+          refreshError: "The latest publisher refresh failed; the last successful dated report is being kept.",
+          vegetableRateStatus: cachedData.vegetableRates?.items?.length ? "stale" : "unavailable",
+          vegetableRates: cachedData.vegetableRates
+            ? { ...cachedData.vegetableRates, status: "stale" }
+            : null,
+          retrievedAt: new Date().toISOString(),
+        };
+        cachedData = staleData;
+        cachedAt = Date.now();
+        return staleData;
       })
       .finally(() => {
         pending = null;

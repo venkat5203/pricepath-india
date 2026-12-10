@@ -69,16 +69,6 @@
     "credit": "Own work",
     "search": "cauliflower vegetable"
   },
-  "french-beans": {
-    "path": "/assets/produce/french-beans.jpg",
-    "title": "File:Carrot, green beans and other vegetables 01.jpg",
-    "source": "https://commons.wikimedia.org/wiki/File:Carrot,_green_beans_and_other_vegetables_01.jpg",
-    "license": "CC BY-SA 4.0",
-    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
-    "artist": "Weyham",
-    "credit": "Own work",
-    "search": "green beans vegetable"
-  },
   "jaggery": {
     "path": "/assets/produce/jaggery.jpg",
     "title": "File:A Jaggery.JPG",
@@ -88,16 +78,6 @@
     "artist": "Thamizhpparithi Maari",
     "credit": "Own work",
     "search": "jaggery gur blocks"
-  },
-  "maida": {
-    "path": "/assets/produce/maida.jpg",
-    "title": "File:111-SC-859 - Pillsbury Flour Mills, Minneapolis, MN - Wheat storage elevator - NARA - 55163051.jpg",
-    "source": "https://commons.wikimedia.org/wiki/File:111-SC-859_-_Pillsbury_Flour_Mills,_Minneapolis,_MN_-_Wheat_storage_elevator_-_NARA_-_55163051.jpg",
-    "license": "Public domain",
-    "license_url": "",
-    "artist": "Unknown author Unknown author or not provided",
-    "credit": "U.S. National Archives and Records Administration",
-    "search": "white wheat flour"
   },
   "masoor-dal": {
     "path": "/assets/produce/masoor-dal.jpg",
@@ -138,16 +118,6 @@
     "artist": "Dunesaura",
     "credit": "Own work",
     "search": "mustard oil bottle"
-  },
-  "palm-oil": {
-    "path": "/assets/produce/palm-oil.jpg",
-    "title": "File:DZ6 2872 Night market cooks prepare stir-fried dishes and fresh eggs at a bustling street food stall in Klet Kaeo Sattahip.jpg",
-    "source": "https://commons.wikimedia.org/wiki/File:DZ6_2872_Night_market_cooks_prepare_stir-fried_dishes_and_fresh_eggs_at_a_bustling_street_food_stall_in_Klet_Kaeo_Sattahip.jpg",
-    "license": "CC BY-SA 4.0",
-    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
-    "artist": "PattayaPatrol",
-    "credit": "Flickr",
-    "search": "cooking palm oil bottle"
   },
   "red-chilli": {
     "path": "/assets/produce/red-chilli.jpg",

@@ -1,14 +1,15 @@
 import { getNonvegData } from "../lib/nonveg.js";
 
 export default async function handler(request, response) {
-  response.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=900");
+  const forceRefresh = String(request.query?.refresh || "") === "1";
+  response.setHeader("Cache-Control", forceRefresh ? "no-store" : "s-maxage=300, stale-while-revalidate=900");
   response.setHeader("X-Content-Type-Options", "nosniff");
   if (request.method !== "GET") {
     response.setHeader("Allow", "GET");
     return response.status(405).json({ error: "Method not allowed" });
   }
   try {
-    const data = await getNonvegData();
+    const data = await getNonvegData({ forceRefresh });
     return response.status(200).json(data);
   } catch (_error) {
     return response.status(502).json({

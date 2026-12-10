@@ -14,6 +14,12 @@ const state = {
   assistantItems: {},
   nonvegData: null,
   vegetableSearch: "",
+  vegetableView: "shops",
+  vegetableMarketFilter: "",
+  vegetableMarketData: null,
+  vegetableMarketError: null,
+  vegetableMarketLoading: true,
+  vegetableRefreshBusy: false,
   produceImageManifest: {},
   nonvegCity: "Hyderabad",
   assistantItem: null,
@@ -1189,15 +1195,70 @@ function imageSlug(name) {
   return PRODUCE_IMAGE_KEYS[key] || key.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+const PRODUCE_ART = {
+  tomato: '<ellipse cx="60" cy="66" rx="37" ry="34" fill="#d94d40"/><path d="M60 38l-8-13 12 7 12-8-4 14 15 2-14 8-13-5-12 6-3-12-13 1 11-9z" fill="#527d48"/><path d="M39 51q11-12 24-9" fill="none" stroke="#f6a096" stroke-width="5" stroke-linecap="round"/>',
+  onion: '<path d="M60 24C50 34 29 42 28 68c-1 22 15 38 32 38s33-16 32-38C91 42 70 34 60 24z" fill="#a85a6d"/><path d="M60 25Q51 12 46 5M60 25Q67 11 76 4" fill="none" stroke="#56834b" stroke-width="7" stroke-linecap="round"/><path d="M46 48q-11 19 2 42" fill="none" stroke="#e8b7b9" stroke-width="4" stroke-linecap="round"/>',
+  potato: '<path d="M22 58q-2-22 24-30 22-9 43 4 24 17 8 45-12 23-43 21-29-2-32-40z" fill="#b98b58"/><path d="M33 42q17-18 41-10" fill="none" stroke="#e3c18e" stroke-width="6" stroke-linecap="round"/><circle cx="43" cy="67" r="3" fill="#805b35"/><circle cx="75" cy="55" r="2.8" fill="#805b35"/><circle cx="70" cy="83" r="2.5" fill="#805b35"/>',
+  brinjal: '<path d="M83 30q28 16 6 54-17 29-42 23-27-7-20-38 8-33 36-36 9-1 20-3z" fill="#70468d"/><path d="M84 28l15-13-4 17 9 8-18 1-10-8z" fill="#4e8047"/><path d="M56 43q-10 21-4 38" fill="none" stroke="#bda0d6" stroke-width="4" stroke-linecap="round"/>',
+  "lady-finger": '<g fill="#4e9854" stroke="#2f6e3e" stroke-width="2"><path d="M30 88q-6-25 6-53 5-10 13 0 10 29 0 53-9 10-19 0z"/><path d="M57 92q-5-29 7-60 6-11 13 1 8 31-2 58-9 8-18 1z"/><path d="M80 87q-3-22 7-45 5-9 12 0 6 24-3 47-8 8-16-2z"/></g>',
+  "green-chilli": '<path d="M25 51q29-36 66-22 13 6 3 16-15 5-28 20-25 27-46 16-11-8 5-30z" fill="#579344"/><path d="M84 31l15-12 1 16-10 9" fill="none" stroke="#3f713c" stroke-width="7" stroke-linecap="round"/><path d="M35 58q22-16 42-17" fill="none" stroke="#b1d481" stroke-width="4" stroke-linecap="round"/>',
+  carrot: '<path d="M37 32q20-10 40 0l-18 75q-5 9-10 0z" fill="#e57c35"/><path d="M55 31q-8-19-24-18 16-4 22 11-1-18 13-24-9 15-5 29 8-17 26-17-19 9-24 24" fill="#4f904d"/><path d="M52 47l13 2M48 62l12 3M44 77l10 3" stroke="#f7b06b" stroke-width="3" stroke-linecap="round"/>',
+  cabbage: '<circle cx="60" cy="62" r="38" fill="#80b66c"/><path d="M60 27q-27 10-25 36 5 26 25 36-4-29 0-72M60 27q27 10 25 36-5 26-25 36 4-29 0-72" fill="#a8cf8a" stroke="#5d945b" stroke-width="3"/><path d="M28 68q20-11 32-7 15-5 32 7" fill="none" stroke="#5d945b" stroke-width="3"/>',
+  cauliflower: '<path d="M34 73q-18-14-8-30 13-14 24-4 4-22 23-18 20 4 17 24 18 4 13 23-4 17-24 14-24 18-45-9z" fill="#f3ecd8" stroke="#d8d0b8" stroke-width="3"/><path d="M47 75l-9 26 25-12 20 12-9-28" fill="#6b9e5b"/><circle cx="46" cy="51" r="9" fill="#fff8e9"/><circle cx="67" cy="42" r="10" fill="#fff8e9"/><circle cx="82" cy="59" r="9" fill="#fff8e9"/>',
+  "french-beans": '<g fill="none" stroke="#4c9851" stroke-width="12" stroke-linecap="round"><path d="M22 87q22-53 76-59"/><path d="M29 100q30-47 76-53"/><path d="M30 71q25-32 60-31"/></g><g fill="#b8d78b"><circle cx="46" cy="71" r="2"/><circle cx="59" cy="56" r="2"/><circle cx="76" cy="43" r="2"/></g>',
+  "flat-beans": '<path d="M19 83q25-59 88-58-14 46-54 70-22 13-34-12z" fill="#65a45e"/><path d="M29 82q30-33 65-48" fill="none" stroke="#c0dc8e" stroke-width="4"/><path d="M43 70l10 6M55 57l10 6M69 45l10 6" stroke="#3f8148" stroke-width="3"/>',
+  "cluster-beans": '<g fill="none" stroke="#55a052" stroke-width="8" stroke-linecap="round"><path d="M34 95q-4-39 18-73"/><path d="M51 98q-1-43 21-75"/><path d="M68 98q4-44 25-69"/><path d="M84 94q6-37 18-51"/></g><g stroke="#b7d77e" stroke-width="2"><path d="M38 59l6 2M42 47l6 2M59 65l7 2M64 52l7 2M80 64l7 2M86 53l7 2"/></g>',
+  capsicum: '<path d="M60 35q-17-20-34-4-15 15-7 42 8 33 29 31 11-3 12-12 2 9 14 12 22 2 29-31 7-27-9-42-17-16-34 4z" fill="#4c9152"/><path d="M60 38q-3-17 12-27 9-4 12 2-17 2-17 24" fill="#3d7544"/><path d="M29 53q-3 19 8 33" fill="none" stroke="#94c878" stroke-width="4" stroke-linecap="round"/>',
+  cucumber: '<rect x="27" y="34" width="66" height="54" rx="27" transform="rotate(-25 60 60)" fill="#4f9253"/><path d="M35 67q26-25 51-34" fill="none" stroke="#a8cf7e" stroke-width="4" stroke-linecap="round"/><g fill="#2f713f"><circle cx="49" cy="52" r="2"/><circle cx="61" cy="65" r="2"/><circle cx="76" cy="49" r="2"/><circle cx="70" cy="77" r="2"/></g>',
+  beetroot: '<path d="M59 39q-31-10-37 22-6 31 30 38 31 0 36-28 5-25-29-32z" fill="#8b405d"/><path d="M58 39q-2-22-20-25 20-2 23 18 10-22 29-17-23 8-25 25" fill="#5e9a59"/><path d="M57 95q4 14 0 20" stroke="#8b405d" stroke-width="5" stroke-linecap="round"/>',
+  "ridge-gourd": '<rect x="24" y="45" width="76" height="33" rx="16" transform="rotate(-18 62 62)" fill="#5b9a54"/><path d="M31 54l15 34M49 48l16 34M68 43l16 34M86 41l12 28" stroke="#9bc77b" stroke-width="4" stroke-linecap="round"/><path d="M29 50l-7-10 14 2M94 42l8-12 3 17" fill="#4c8649"/>',
+  "bitter-gourd": '<path d="M21 62q6-28 41-31 40-6 39 27-4 31-48 34-36 1-32-30z" fill="#4f8a4c"/><g fill="none" stroke="#8fbb6c" stroke-width="4"><path d="M28 47q10 12 2 26M43 38q11 14 3 33M61 34q10 15 4 36M79 37q10 12 5 31"/></g><path d="M99 54l11-9-4 19" fill="#477b43"/>',
+  ginger: '<g fill="#b78b57" stroke="#8c653e" stroke-width="3"><path d="M25 67q-1-16 17-18 12-17 26-6 17-5 19 12 19 6 6 24-14 15-34 5-21 8-34-1-9-8 0-16z"/><path d="M49 53q-7-18 5-25 14-7 20 9"/></g><path d="M45 60l18 9M75 61l13 6" stroke="#d6b17a" stroke-width="4" stroke-linecap="round"/>',
+  garlic: '<path d="M60 28q-31-6-36 31-4 37 35 52 41-15 37-52-5-37-36-31z" fill="#eee5d1" stroke="#c9bea7" stroke-width="3"/><path d="M60 28Q48 15 50 7M60 28Q72 13 70 5" stroke="#5a8952" stroke-width="6" stroke-linecap="round"/><path d="M60 33q-16 16-12 51M60 33q17 17 12 51M60 33v74" stroke="#d4c7b0" stroke-width="3" fill="none"/>',
+  "sweet-potato": '<path d="M18 68q2-31 39-37 41-8 52 20 7 22-24 36-45 20-62-19z" fill="#bc7555"/><path d="M28 63q16-22 47-21" fill="none" stroke="#e8ae83" stroke-width="5" stroke-linecap="round"/><path d="M39 48l-8-14M89 86l10 7" stroke="#8b5546" stroke-width="4" stroke-linecap="round"/>',
+  "raw-banana": '<path d="M28 25q15 62 58 70 15 2 19-11-52-7-61-63z" fill="#c5bd4c"/><path d="M27 24l-9-9 16-2M102 83l8-6-2 17" fill="#587f42"/><path d="M41 33q12 39 43 49" fill="none" stroke="#e8dd75" stroke-width="4"/>',
+  "ivy-gourd": '<ellipse cx="60" cy="62" rx="20" ry="42" transform="rotate(28 60 62)" fill="#60a15a"/><path d="M42 39q12 20 9 42" stroke="#b6d58a" stroke-width="4" fill="none"/><path d="M66 25l2-14 7 12" stroke="#56874c" stroke-width="5" fill="none"/>',
+  "leafy-vegetables": '<g fill="#5c9d54" stroke="#367b46" stroke-width="2"><path d="M57 100Q15 89 23 42 59 49 57 100z"/><path d="M62 100Q51 54 90 25 103 67 62 100z"/><path d="M59 99Q28 68 49 22 78 53 59 99z"/></g><path d="M60 102L47 40M60 101L87 43M60 101L57 30" stroke="#b6d68b" stroke-width="3"/>',
+  "elephant-yam": '<path d="M25 55q4-28 35-31 40-2 43 31-3 35-41 42-36-5-37-42z" fill="#91765a"/><path d="M39 48q14-15 41-10" stroke="#c9aa83" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M60 93l-4 16" stroke="#765d46" stroke-width="5"/>',
+  colocasia: '<path d="M60 25q-37 1-36 39 2 37 36 51 35-14 36-51-1-38-36-39z" fill="#8e765b"/><path d="M60 34v63M38 55l44 26M82 54L40 82" stroke="#c2a986" stroke-width="3"/>',
+  "bottle-gourd": '<path d="M60 18q-11 0-12 19-24 1-24 29 0 35 36 35t36-35q0-28-24-29-1-19-12-19z" fill="#86b76d"/><path d="M60 20v-9" stroke="#477c45" stroke-width="6" stroke-linecap="round"/><path d="M36 59q4-17 18-17" fill="none" stroke="#c4df9c" stroke-width="4" stroke-linecap="round"/>',
+  drumstick: '<g fill="none" stroke="#659b4e" stroke-width="10" stroke-linecap="round"><path d="M25 89L87 25"/><path d="M42 101L103 40"/><path d="M18 69L68 20"/></g><g stroke="#b4d17f" stroke-width="3"><path d="M38 75l7 7M52 61l7 7M67 45l7 7M55 91l7 7M72 74l7 7M86 59l7 7"/></g>',
+  "grocery-basket": '<path d="M22 51h76l-9 49H31z" fill="#bd8a50" stroke="#855d35" stroke-width="4"/><path d="M35 50q-4-28 25-28 29 0 25 28" fill="none" stroke="#946b3d" stroke-width="6"/><circle cx="42" cy="43" r="12" fill="#d94d40"/><circle cx="65" cy="37" r="13" fill="#79a95b"/><path d="M80 50q-6-23 13-25 14 1 6 22" fill="#c9ad5e"/><path d="M39 68h43M37 82h46" stroke="#e0b77d" stroke-width="4"/>',
+  maida: '<path d="M25 72q35-15 70 0l-8 27H33z" fill="#c5a77b" stroke="#8d7658" stroke-width="3"/><path d="M29 65q30-24 62 0-23 16-62 0z" fill="#f5eedc"/><circle cx="45" cy="58" r="4" fill="#fffaf0"/><circle cx="59" cy="54" r="5" fill="#fffaf0"/><circle cx="74" cy="59" r="4" fill="#fffaf0"/>',
+  "palm-oil": '<path d="M47 19h26l-3 12 9 9v52q0 8-9 8H50q-9 0-9-8V40l9-9z" fill="#d58c32" stroke="#8a5d28" stroke-width="4"/><rect x="49" y="55" width="24" height="22" rx="4" fill="#fff2cf"/><path d="M50 64h22" stroke="#ba8340" stroke-width="3"/><path d="M50 20h20" stroke="#f2c677" stroke-width="5"/>',
+  "groundnut-oil": '<path d="M47 19h26l-3 12 9 9v52q0 8-9 8H50q-9 0-9-8V40l9-9z" fill="#d9a33c" stroke="#8a6a31" stroke-width="4"/><rect x="49" y="55" width="24" height="22" rx="4" fill="#fff2cf"/><path d="M50 64h22" stroke="#ba8340" stroke-width="3"/>',
+  "sunflower-oil": '<path d="M47 19h26l-3 12 9 9v52q0 8-9 8H50q-9 0-9-8V40l9-9z" fill="#e6b64c" stroke="#8a6a31" stroke-width="4"/><circle cx="61" cy="66" r="10" fill="#fff2cf"/><path d="M61 56v20M51 66h20" stroke="#c18c30" stroke-width="3"/>',
+  "soybean-oil": '<path d="M47 19h26l-3 12 9 9v52q0 8-9 8H50q-9 0-9-8V40l9-9z" fill="#d7ac4b" stroke="#8a6a31" stroke-width="4"/><rect x="49" y="55" width="24" height="22" rx="4" fill="#fff2cf"/>',
+  rice: '<path d="M25 79q35-24 70 0l-8 22H33z" fill="#c7a16a" stroke="#8b6a42" stroke-width="3"/><path d="M33 75q27-21 54 0" fill="none" stroke="#f8f2df" stroke-width="8"/><g fill="#f8f0d8"><ellipse cx="43" cy="61" rx="4" ry="8" transform="rotate(-25 43 61)"/><ellipse cx="57" cy="55" rx="4" ry="8" transform="rotate(10 57 55)"/><ellipse cx="72" cy="61" rx="4" ry="8" transform="rotate(25 72 61)"/></g>',
+  wheat: '<path d="M60 101V28" stroke="#9b7a43" stroke-width="5" stroke-linecap="round"/><g fill="#d8b15e" stroke="#9b7a43" stroke-width="2"><ellipse cx="48" cy="37" rx="7" ry="15" transform="rotate(-35 48 37)"/><ellipse cx="72" cy="34" rx="7" ry="15" transform="rotate(35 72 34)"/><ellipse cx="48" cy="57" rx="7" ry="15" transform="rotate(-35 48 57)"/><ellipse cx="72" cy="55" rx="7" ry="15" transform="rotate(35 72 55)"/></g>',
+  sugar: '<path d="M24 76q36-20 72 0l-8 24H32z" fill="#c8b49a" stroke="#927d60" stroke-width="3"/><g fill="#fffaf0"><path d="M39 51l8-7 8 7-8 8zM61 44l8-7 8 7-8 8zM52 63l8-7 8 7-8 8z"/></g>',
+  salt: '<path d="M24 76q36-20 72 0l-8 24H32z" fill="#c8b49a" stroke="#927d60" stroke-width="3"/><g fill="#fff"><circle cx="42" cy="57" r="4"/><circle cx="55" cy="49" r="4"/><circle cx="68" cy="58" r="4"/><circle cx="79" cy="48" r="3"/></g>',
+  eggs: '<ellipse cx="43" cy="71" rx="17" ry="24" fill="#f3ead9" stroke="#c9bda5" stroke-width="3"/><ellipse cx="77" cy="69" rx="17" ry="24" fill="#fff4df" stroke="#c9bda5" stroke-width="3"/><path d="M35 58q5-7 11-4M69 55q6-6 12-2" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
+  tea: '<path d="M30 72q31-19 60 0l-9 28H39z" fill="#bb8750" stroke="#815d39" stroke-width="3"/><g fill="#466c3c"><ellipse cx="43" cy="48" rx="8" ry="14" transform="rotate(-28 43 48)"/><ellipse cx="60" cy="43" rx="8" ry="14" transform="rotate(12 60 43)"/><ellipse cx="77" cy="48" rx="8" ry="14" transform="rotate(30 77 48)"/></g>',
+  fish: '<path d="M20 62q27-32 65-9l16-15v49L85 73q-39 28-65-11z" fill="#6e9f9f" stroke="#3d7479" stroke-width="3"/><circle cx="46" cy="56" r="4" fill="#fff"/><circle cx="47" cy="56" r="2" fill="#263c3c"/><path d="M68 54l-8 8 9 8" fill="none" stroke="#b8d8d4" stroke-width="3"/>',
+  chicken: '<path d="M30 75q-7-25 18-34 28-10 42 15 12 24-10 37-31 16-50-18z" fill="#d9b18a" stroke="#9a7557" stroke-width="3"/><path d="M71 39l8-12 8 14" fill="#d78e64"/><circle cx="83" cy="47" r="3" fill="#5b3e2f"/>',
+  mutton: '<path d="M24 69q2-25 34-31 34-6 42 23 7 27-26 38-38 8-50-30z" fill="#b87569" stroke="#7d4a45" stroke-width="3"/><path d="M42 54q18-10 37 3M39 79q21-8 39 3" fill="none" stroke="#eab5a5" stroke-width="4" stroke-linecap="round"/>',
+};
+
+
+
+function produceArtSvg(name) {
+  const slug = imageSlug(name);
+  const art = PRODUCE_ART[slug] || PRODUCE_ART["leafy-vegetables"];
+  return '<svg class="produce-art" viewBox="0 0 120 120" role="img" aria-label="' + escapeHtml(name) + ' illustration" xmlns="http://www.w3.org/2000/svg">'
+    + '<ellipse cx="60" cy="105" rx="39" ry="6" fill="#322817" opacity=".12"/>'
+    + art + '</svg>';
+}
+
 function produceImageMarkup(name, className = "rate-item-image") {
   const slug = imageSlug(name);
   const asset = state.produceImageManifest?.[slug];
   if (asset?.path) {
     const title = [asset.title, asset.license, asset.artist].filter(Boolean).join(" · ");
-    return '<img class="' + className + '" src="' + escapeHtml(asset.path) + '" alt="' + escapeHtml(name) + '" title="' + escapeHtml(title) + '" loading="lazy" decoding="async">';
+    const credit = [asset.artist || asset.credit, asset.license].filter(Boolean).join(" · ");
+    return '<span class="rate-item-photo-wrap"><img class="' + className + '" src="' + escapeHtml(asset.path) + '" alt="' + escapeHtml(name) + '" title="' + escapeHtml(title) + '" loading="lazy" decoding="async"><a class="rate-item-photo-credit" href="' + escapeHtml(asset.source) + '" target="_blank" rel="noreferrer" title="' + escapeHtml(credit) + '" aria-label="Photo credit and licence">©</a></span>';
   }
-  const emoji = VEGETABLE_EMOJI[String(name || "").trim().toLowerCase()] || "✳";
-  return '<span class="produce-image-fallback" role="img" aria-label="' + escapeHtml(name) + '">' + emoji + '</span>';
+  return '<span class="produce-image-fallback" role="img" aria-label="' + escapeHtml(name) + '">' + produceArtSvg(name) + '</span>';
 }
 
 function vegetableImageMarkup(item) {
@@ -1206,10 +1267,47 @@ function vegetableImageMarkup(item) {
   const asset = state.produceImageManifest?.[slug];
   if (asset?.path) {
     const title = [asset.title, asset.license, asset.artist].filter(Boolean).join(" · ");
-    return '<img class="vegetable-product-photo" src="' + escapeHtml(asset.path) + '" alt="' + escapeHtml(name) + '" title="' + escapeHtml(title) + '" loading="lazy" decoding="async">';
+    const credit = [asset.artist || asset.credit, asset.license].filter(Boolean).join(" · ");
+    return '<img class="vegetable-product-photo" src="' + escapeHtml(asset.path) + '" alt="' + escapeHtml(name) + '" title="' + escapeHtml(title) + '" loading="lazy" decoding="async"><a class="veg-photo-credit" href="' + escapeHtml(asset.source) + '" target="_blank" rel="noreferrer" title="' + escapeHtml(credit) + '">Photo: ' + escapeHtml(asset.artist || asset.credit || "Commons contributor") + ' · ' + escapeHtml(asset.license) + '</a>';
   }
-  const emoji = VEGETABLE_EMOJI[name.trim().toLowerCase()] || "🥬";
-  return '<div class="vegetable-photo-fallback" role="img" aria-label="' + escapeHtml(name) + '"><span>' + emoji + '</span></div>';
+  return '<div class="vegetable-photo-fallback" role="img" aria-label="' + escapeHtml(name) + '"><span>' + produceArtSvg(name) + '</span></div>';
+}
+
+function renderShopMarketComparison(item) {
+  const shopKey = imageSlug(item.displayName || item.commodity);
+  const all = state.vegetableMarketData?.items || [];
+  const candidates = all.filter((row) => imageSlug(row.displayName || row.commodity) === shopKey);
+  if (!candidates.length) {
+    return '<div class="veg-market-compare is-pending"><span>Rythu Bazaar comparison</span><small>No matching recent market report for this vegetable.</small></div>';
+  }
+
+  const latestDate = candidates.reduce((latest, row) =>
+    String(row.reportDate || "") > latest ? String(row.reportDate || "") : latest, "");
+  const rows = candidates.filter((row) => row.reportDate === latestDate);
+  const values = rows.map((row) => Number(row.modalPricePerKg)).filter((value) => Number.isFinite(value) && value > 0);
+  if (!values.length) return "";
+
+  const lowest = Math.min(...values);
+  const highest = Math.max(...values);
+  const shopPrice = Number(item.typical);
+  let comparison = "Market modal reports are a reference for comparison.";
+  if (shopPrice > highest) {
+    comparison = "Shop listing is ₹" + (shopPrice - highest).toFixed(2) + " above the highest market modal.";
+  } else if (shopPrice < lowest) {
+    comparison = "Shop listing is ₹" + (lowest - shopPrice).toFixed(2) + " below the lowest market modal.";
+  } else {
+    comparison = "Shop listing falls within the reported market-modal range.";
+  }
+
+  const range = lowest === highest
+    ? nonvegMoney(lowest, 2)
+    : nonvegMoney(lowest, 2) + "–" + nonvegMoney(highest, 2);
+  return '<div class="veg-market-compare">'
+    + '<div><span>Rythu Bazaar reference</span><b>' + range + ' / kg</b></div>'
+    + '<small>' + rows.length + ' market report' + (rows.length === 1 ? "" : "s")
+    + ' · ' + escapeHtml(dateLabel(latestDate)) + '</small>'
+    + '<p>' + escapeHtml(comparison) + '</p>'
+    + '</div>';
 }
 
 async function loadProduceImageManifest() {
@@ -1221,7 +1319,7 @@ async function loadProduceImageManifest() {
     renderVegetableRates();
     renderDailyRates();
   } catch (_error) {
-    // The price data remains usable when photo credits or photo metadata are offline.
+    // Price cards and item-specific vector art still work when the photo manifest is offline.
   }
 }
 
@@ -1239,16 +1337,118 @@ function renderVegetableCard(item, index) {
     + '<span class="vegetable-photo-tag">LOCAL SHOP</span></div>'
     + '<div class="vegetable-card-body">'
     + '<div class="vegetable-card-title"><h3>' + escapeHtml(item.displayName || item.commodity) + '</h3><span>' + item.shopCount + ' shops</span></div>'
-    + '<div class="vegetable-price-main"><strong>' + nonvegMoney(item.typical, 0) + '</strong><span>/ kg</span></div>'
-    + '<div class="vegetable-range"><span>Low <b>' + nonvegMoney(item.lowest, 0) + '</b></span><span>High <b>' + nonvegMoney(item.highest, 0) + '</b></span></div>'
+    + '<div class="vegetable-price-main"><strong>' + nonvegMoney(item.typical, 2) + '</strong><span>/ kg</span></div>'
+    + '<div class="vegetable-range"><span>Low <b>' + nonvegMoney(item.lowest, 2) + '</b></span><span>High <b>' + nonvegMoney(item.highest, 2) + '</b></span></div>'
+    + renderShopMarketComparison(item)
     + '<div class="vegetable-card-foot"><span>Report ' + escapeHtml(dateLabel(item.reportDate)) + '</span><a href="' + escapeHtml(item.sourceUrl) + '" target="_blank" rel="noreferrer">Source ↗</a></div>'
     + '<button type="button" class="rate-ask-button vegetable-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this price</button>'
     + '</div></article>';
 }
 
+function renderVegetableMarketCard(item, index) {
+  const askId = "rythu-market-" + item.slug + "-" + index;
+  state.assistantItems[askId] = {
+    ...item,
+    id: item.id,
+    sourceKind: "agmarknet-rbz",
+    displayUnit: "kg",
+    price: item.modalPricePerKg,
+  };
+  const variant = [item.variety, item.grade].filter(Boolean).join(" · ");
+  return '<article class="vegetable-price-card market-report-card">'
+    + '<div class="vegetable-photo-wrap">' + vegetableImageMarkup(item)
+    + '<span class="vegetable-photo-tag market-photo-tag">RYTHU BAZAAR</span></div>'
+    + '<div class="vegetable-card-body">'
+    + '<div class="vegetable-card-title"><h3>' + escapeHtml(item.displayName || item.commodity) + '</h3><span>Modal rate</span></div>'
+    + '<div class="vegetable-price-main"><strong>' + nonvegMoney(item.modalPricePerKg, 2) + '</strong><span>/ kg</span></div>'
+    + '<div class="market-price-kind">Government market report · converted from ₹/quintal</div>'
+    + '<div class="vegetable-range"><span>Min <b>' + nonvegMoney(item.minPricePerKg, 2) + '</b></span><span>Max <b>' + nonvegMoney(item.maxPricePerKg, 2) + '</b></span></div>'
+    + '<div class="market-card-location"><b>' + escapeHtml(item.market) + '</b><small>' + escapeHtml(item.district) + (variant ? ' · ' + escapeHtml(variant) : '') + '</small></div>'
+    + '<div class="vegetable-card-foot"><span>Report ' + escapeHtml(dateLabel(item.reportDate)) + '</span><a href="' + escapeHtml(item.sourceUrl) + '" target="_blank" rel="noreferrer">Official source ↗</a></div>'
+    + '<button type="button" class="rate-ask-button vegetable-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this rate</button>'
+    + '</div></article>';
+}
+
+function renderVegetableMarketRates() {
+  const container = $("vegetableCards");
+  if (!container) return;
+  const dataset = state.vegetableMarketData;
+  const rows = dataset?.items || [];
+  const query = String(state.vegetableSearch || "").trim().toLocaleLowerCase("en-IN");
+  const marketFilter = $("vegetableMarketFilter");
+  const marketFilterWrap = marketFilter?.closest(".veg-market-filter");
+  if (marketFilterWrap) marketFilterWrap.classList.toggle("is-visible", state.vegetableView === "market");
+  if (marketFilter) {
+    const marketNames = [...new Set(rows.map((item) => item.market).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "en-IN"));
+    const signature = marketNames.join("|");
+    if (marketFilter.dataset.marketOptions !== signature) {
+      marketFilter.innerHTML = '<option value="">All Hyderabad-area markets</option>'
+        + marketNames.map((market) => '<option value="' + escapeHtml(market) + '">' + escapeHtml(market) + '</option>').join("");
+      marketFilter.dataset.marketOptions = signature;
+    }
+    marketFilter.value = marketNames.includes(state.vegetableMarketFilter) ? state.vegetableMarketFilter : "";
+    state.vegetableMarketFilter = marketFilter.value;
+  }
+
+  if (state.vegetableMarketLoading && !dataset) {
+    $("vegetableUpdated").textContent = "Checking the official daily market feed…";
+    container.innerHTML = '<div class="daily-loading">Checking the latest Government of India market report…</div>';
+    return;
+  }
+  if (!rows.length) {
+    $("vegetableUpdated").textContent = dataset?.updatedAt
+      ? "Feed updated " + (dataset.updatedTime || dateLabel(dataset.reportDate))
+      : "Official market report unavailable";
+    const message = state.vegetableMarketError
+      ? "The official Rythu Bazaar feed could not be refreshed. " + state.vegetableMarketError + " No substitute or estimated price is being shown."
+      : "No recent Hyderabad-area Rythu Bazaar market report is available in the current feed. We will not substitute a wholesale rate or estimate.";
+    container.innerHTML = '<div class="daily-empty">' + escapeHtml(message) + ' <a href="https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi" target="_blank" rel="noreferrer">Open the official dataset</a>.</div>';
+    return;
+  }
+
+  const filtered = rows.filter((item) => {
+    if (state.vegetableMarketFilter && item.market !== state.vegetableMarketFilter) return false;
+    if (!query) return true;
+    return [
+      item.displayName, item.commodity, item.market, item.district, item.variety,
+    ].join(" ").toLocaleLowerCase("en-IN").includes(query);
+  });
+  const freshness = state.vegetableMarketError || dataset.status === "stale"
+    ? "Last successful report" : "Feed updated";
+  $("vegetableUpdated").textContent = freshness + " " + (dataset.updatedTime || "today")
+    + " · Report " + dateLabel(dataset.reportDate)
+    + " · " + filtered.length + " of " + rows.length + " rates"
+    + (state.vegetableMarketError ? " · Refresh unavailable" : "");
+  container.innerHTML = filtered.length
+    ? filtered.map(renderVegetableMarketCard).join("")
+    : '<div class="daily-empty">No Rythu Bazaar item matches "' + escapeHtml(query) + '". Try onion, tomato or beans.</div>';
+}
+
 function renderVegetableRates() {
   const container = $("vegetableCards");
   if (!container) return;
+  const shopsTab = $("vegetableShopsTab");
+  const marketTab = $("vegetableMarketTab");
+  if (shopsTab) {
+    shopsTab.classList.toggle("active", state.vegetableView === "shops");
+    shopsTab.setAttribute("aria-pressed", state.vegetableView === "shops" ? "true" : "false");
+  }
+  if (marketTab) {
+    marketTab.classList.toggle("active", state.vegetableView === "market");
+    marketTab.setAttribute("aria-pressed", state.vegetableView === "market" ? "true" : "false");
+  }
+  const marketCount = $("vegetableMarketCount");
+  if (marketCount) {
+    const count = state.vegetableMarketData?.items?.length || 0;
+    marketCount.textContent = count ? "(" + count + ")" : "";
+  }
+
+  if (state.vegetableView === "market") {
+    renderVegetableMarketRates();
+    return;
+  }
+
   const dataset = state.nonvegData?.vegetableRates;
   const rows = dataset?.items || [];
   if (!rows.length) {
@@ -1262,11 +1462,81 @@ function renderVegetableRates() {
     .filter((item) => !query || String(item.displayName || item.commodity).toLocaleLowerCase("en-IN").includes(query))
     .sort((a, b) => String(a.displayName || a.commodity).localeCompare(String(b.displayName || b.commodity), "en-IN"));
 
-  $("vegetableUpdated").textContent = "Updated " + (dataset.updatedTime || "today")
-    + " · Report " + dateLabel(dataset.reportDate) + " · " + filtered.length + " of " + rows.length + " items";
+  const shopFreshness = state.nonvegData?.vegetableRateStatus === "stale" || dataset.status === "stale"
+    ? "Last successful shop report"
+    : "Hood shop listings updated";
+  $("vegetableUpdated").textContent = shopFreshness + " " + (dataset.updatedTime || "today")
+    + " · Report " + dateLabel(dataset.reportDate) + " · " + filtered.length + " of " + rows.length + " items"
+    + (shopFreshness.startsWith("Last successful") ? " · Refresh unavailable" : "");
   container.innerHTML = filtered.length
     ? filtered.map(renderVegetableCard).join("")
     : '<div class="daily-empty">No vegetable matches "' + escapeHtml(query) + '". Try onion, tomato or beans.</div>';
+}
+
+async function loadVegetableMarketRates(forceRefresh = false) {
+  const previousGoodData = state.vegetableMarketData;
+  state.vegetableMarketLoading = true;
+  renderVegetableRates();
+  try {
+    const response = await fetch("/api/vegetable-market" + (forceRefresh ? "?refresh=1" : ""), { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data?.error || "The official market report is temporarily unavailable.");
+    state.vegetableMarketData = data;
+    state.vegetableMarketError = null;
+  } catch (error) {
+    state.vegetableMarketError = error?.message || "The official market report is unavailable.";
+    state.vegetableMarketData = previousGoodData
+      ? { ...previousGoodData, status: "stale" }
+      : null;
+  } finally {
+    state.vegetableMarketLoading = false;
+    renderVegetableRates();
+  }
+}
+
+async function refreshVegetablePrices() {
+  if (state.vegetableRefreshBusy) return;
+  state.vegetableRefreshBusy = true;
+  const button = $("refreshVegetablePrices");
+  const previousMarkup = button.innerHTML;
+  button.disabled = true;
+  button.classList.add("is-refreshing");
+  button.innerHTML = '<span aria-hidden="true">↻</span> Checking sources…';
+  $("vegetableUpdated").textContent = "Requesting the latest available shop and market reports…";
+
+  const shopRequest = (async () => {
+    const response = await fetch("/api/nonveg?refresh=1", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok || data?.status !== "ok") {
+      throw new Error(data?.message || "The local shop publisher did not return a fresh report.");
+    }
+    state.nonvegData = data;
+    renderHoodRates();
+    renderVegetableRates();
+    renderNonvegRates();
+    return data;
+  })();
+
+  const marketRequest = loadVegetableMarketRates(true);
+  const results = await Promise.allSettled([shopRequest, marketRequest]);
+  const failures = results.filter((item) => item.status === "rejected");
+  if (
+    failures.length
+    || state.vegetableMarketError
+    || state.nonvegData?.vegetableRateStatus === "stale"
+  ) {
+    $("vegetableUpdated").textContent = "Some sources could not refresh. Existing dated reports remain labelled with their original dates.";
+  } else {
+    const shopDate = state.nonvegData?.vegetableRates?.reportDate || "";
+    const marketDate = state.vegetableMarketData?.reportDate || "";
+    $("vegetableUpdated").textContent = "Refresh complete · Shop " + dateLabel(shopDate)
+      + " · Market " + dateLabel(marketDate);
+  }
+
+  state.vegetableRefreshBusy = false;
+  button.disabled = false;
+  button.classList.remove("is-refreshing");
+  button.innerHTML = previousMarkup;
 }
 
 function renderNonvegCard(item, index) {
@@ -1414,11 +1684,13 @@ function openPriceAssistant(item) {
   const isPoultry = item.sourceKind === "poultry";
   const isHood = item.sourceKind === "hood";
   const isHoodVegetable = item.sourceKind === "hood-vegetable";
+  const isAgmarknetMarket = item.sourceKind === "agmarknet-rbz";
   const isLocalShop = isHood || isHoodVegetable;
-  const price = isPoultry ? item.price : isLocalShop ? item.typical : item.latest_price;
-  const unit = isPoultry ? item.displayUnit : isLocalShop ? item.displayUnit : shortUnit(item.base_unit);
-  const reportDate = isPoultry || isLocalShop ? item.reportDate : item.latest_date;
-  const meaning = isPoultry || isLocalShop ? item.rateMeaning : "Published national average; not a quote from every local shop.";
+  const isExternalPrice = isPoultry || isLocalShop || isAgmarknetMarket;
+  const price = isPoultry ? item.price : isHood ? item.typical : isHoodVegetable ? item.typical : isAgmarknetMarket ? item.modalPricePerKg : item.latest_price;
+  const unit = isAgmarknetMarket ? "kg" : isPoultry ? item.displayUnit : isLocalShop ? item.displayUnit : shortUnit(item.base_unit);
+  const reportDate = isExternalPrice ? item.reportDate : item.latest_date;
+  const meaning = isExternalPrice ? item.rateMeaning : "Published national average; not a quote from every local shop.";
   $("priceAiTitle").textContent = "Understand " + String(item.displayName || item.commodity || "this price");
   $("priceAiContext").innerHTML = '<div class="ai-context-name"><b>' + escapeHtml(item.commodity) + '</b><span>' + escapeHtml(item.geography || item.city || "India") + '</span></div>'
     + '<div class="ai-context-price"><strong>' + nonvegMoney(price) + '</strong><span>per ' + escapeHtml(unit) + '</span></div>'
@@ -1622,6 +1894,22 @@ function initTheme() {
   applyThemePreference();
 }
 
+$("refreshVegetablePrices").addEventListener("click", refreshVegetablePrices);
+
+$("vegetableMarketFilter").addEventListener("change", (event) => {
+  state.vegetableMarketFilter = event.target.value || "";
+  renderVegetableRates();
+});
+
+$("vegetableShopsTab").addEventListener("click", () => {
+  state.vegetableView = "shops";
+  renderVegetableRates();
+});
+$("vegetableMarketTab").addEventListener("click", () => {
+  state.vegetableView = "market";
+  renderVegetableRates();
+});
+
 $("vegetableSearch").addEventListener("input", (event) => {
   state.vegetableSearch = event.target.value || "";
   renderVegetableRates();
@@ -1636,5 +1924,6 @@ initTheme();
 initPriceAssistant();
 initHouseholdBasket();
 loadNonvegRates();
+loadVegetableMarketRates();
 
 loadProduceImageManifest(); // load credited product photos

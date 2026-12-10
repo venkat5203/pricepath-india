@@ -1,4 +1,5 @@
 import { getNonvegData } from "../lib/nonveg.js";
+import { getVegetableMarketRates } from "../lib/market-prices.js";
 
 const recentRequests = new Map();
 
@@ -37,8 +38,8 @@ function sourceFor(source) {
       url: "https://ceda.ashoka.edu.in/agmarknet/",
     };
   }
-  if (name.includes("AGMARK")) {
-    return { label: "AGMARKNET", url: "https://agmarknet.gov.in/" };
+  if (name.includes("AGMARK") || name.includes("OPEN DATA")) {
+    return { label: "Government Open Data Platform · AGMARKNET", url: "https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi" };
   }
   return { label: source || "Published market source", url: "https://pricepath-india-web.vercel.app/" };
 }
@@ -168,6 +169,72 @@ export default async function handler(request, response) {
       { label: "Hood - live Hyderabad shop prices", url: selected.sourceUrl },
       { label: "How Hood compares local shop listings", url: "https://thehoodapp.in/price" },
     ];
+
+  } else if (sourceKind === "hood-vegetable") {
+    let data;
+    try {
+      data = await getNonvegData();
+    } catch (_error) {
+      return response.status(503).json({
+        mode: "source_unavailable",
+        aiAvailable: false,
+        answer: "The local vegetable-shop report is temporarily unavailable. Refresh the price card and try again.",
+        sources: [{ label: "Hood local vegetable listings", url: "https://thehoodapp.in/price/vegetables" }],
+      });
+    }
+    const selected = (data.vegetableRates?.items || []).find((row) =>
+      row.slug === clean(item.slug, 100) && row.reportDate === clean(item.reportDate, 10)
+    );
+    if (!selected) {
+      return response.status(404).json({
+        mode: "no_data",
+        aiAvailable: false,
+        answer: "That local vegetable-shop snapshot is no longer in the current report. Refresh the prices and try again.",
+        sources: [{ label: "Hood local vegetable listings", url: "https://thehoodapp.in/price/vegetables" }],
+      });
+    }
+    evidence = selected;
+    fallback = selected.displayName + " in Hyderabad is typically listed at ₹"
+      + Number(selected.typical).toLocaleString("en-IN") + " per kg on " + selected.reportDate
+      + ". The published low-to-high range is ₹" + Number(selected.lowest).toLocaleString("en-IN")
+      + " to ₹" + Number(selected.highest).toLocaleString("en-IN")
+      + " across " + selected.shopCount + " participating shops. These are retailer listings, not an official market price or a guaranteed quote from every kirana shop. "
+      + "This is a current snapshot, not a comparable historical series, so it cannot confirm an increase or its cause. Compare the same quality and unit at nearby shops.";
+    sources = [
+      { label: "Hood · Hyderabad vegetable-shop prices", url: selected.sourceUrl },
+    ];
+  } else if (sourceKind === "agmarknet-rbz") {
+    let data;
+    try {
+      data = await getVegetableMarketRates();
+    } catch (_error) {
+      return response.status(503).json({
+        mode: "source_unavailable",
+        aiAvailable: false,
+        answer: "The official Rythu Bazaar market report could not be refreshed. No substitute or estimated rate is being used.",
+        sources: [{ label: "Government Open Data Platform · daily market prices", url: "https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi" }],
+      });
+    }
+    const selected = (data.items || []).find((row) => row.id === clean(item.id, 180));
+    if (!selected) {
+      return response.status(404).json({
+        mode: "no_data",
+        aiAvailable: false,
+        answer: "That Rythu Bazaar report is no longer in the latest available feed. Refresh the market rates and try again.",
+        sources: [{ label: "Government Open Data Platform · daily market prices", url: "https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi" }],
+      });
+    }
+    evidence = selected;
+    fallback = "The Government of India market report for " + selected.commodity + " at "
+      + selected.market + " (" + selected.district + ") records a modal market rate of ₹"
+      + Number(selected.modalPricePerKg).toLocaleString("en-IN") + " per kg on " + selected.reportDate
+      + ". The reported market range is ₹" + Number(selected.minPricePerKg).toLocaleString("en-IN")
+      + " to ₹" + Number(selected.maxPricePerKg).toLocaleString("en-IN")
+      + " per kg. The source gives rupees per quintal; PRICEPATH divides by 100 to show rupees per kg. This is a market-committee report, not a guaranteed price at every individual stall. The single report does not establish why the price is at this level.";
+    sources = [
+      { label: "Government Open Data Platform · current daily market prices", url: selected.sourceUrl },
+      { label: "AGMARKNET · agricultural market information", url: "https://agmarknet.gov.in/" },
+    ];
   } else {
     // Resolve the exact selected series on Render, where the Gemini key is held.
     const apiBase = String(process.env.PRICEPATH_API_BASE_URL || "").replace(/\/$/, "");
@@ -229,19 +296,26 @@ export default async function handler(request, response) {
     }
   }
 
-  if (sourceKind === "poultry" || sourceKind === "hood") {
+  if (["poultry", "hood", "hood-vegetable", "agmarknet-rbz"].includes(sourceKind)) {
     const apiBase = String(process.env.PRICEPATH_API_BASE_URL || "").replace(/\/$/, "");
     const bridgeToken = process.env.AI_EXPLAIN_BRIDGE_TOKEN || "";
     if (apiBase && bridgeToken) {
-      const latestPrice = sourceKind === "hood" ? Number(evidence.typical) : Number(evidence.price);
-      const baseUnit = sourceKind === "hood"
-        ? (evidence.unit === "dozen" ? "dozen" : "kg")
-        : (evidence.type === "egg" ? "egg" : "kg live weight");
-      const sourceContext = sourceKind === "hood"
-        ? "Retailer-listed selling prices. The range is the listed low and high; delivery charges are not included."
-        : evidence.type === "egg"
-          ? "This is an NECC-zone suggested wholesale egg reference, not a retail shop price."
-          : "This is a live-bird poultry trade rate, not the price of dressed chicken sold at a shop.";
+      const latestPrice = sourceKind === "poultry"
+        ? Number(evidence.price)
+        : sourceKind === "hood" || sourceKind === "hood-vegetable"
+          ? Number(evidence.typical)
+          : Number(evidence.modalPricePerKg);
+      const baseUnit = sourceKind === "poultry"
+        ? (evidence.type === "egg" ? "egg" : "kg live weight")
+        : sourceKind === "hood" && evidence.unit === "dozen" ? "dozen" : "kg";
+      const sourceContext = sourceKind === "agmarknet-rbz"
+        ? "Government AGMARKNET market report for " + evidence.market + ", " + evidence.district
+          + ". The source values are rupees per quintal; PRICEPATH converts them to rupees per kg by dividing by 100. Modal is the market-reported modal rate, not the price guaranteed by every individual stall."
+        : sourceKind === "hood" || sourceKind === "hood-vegetable"
+          ? "Retailer-listed local selling prices. The typical listed rate and low-to-high range describe a current shop snapshot, not a verified historical change. Delivery charges may not be included."
+          : evidence.type === "egg"
+            ? "This is an NECC-zone suggested wholesale egg reference, not a retail shop price."
+            : "This is a live-bird poultry trade rate, not the price of dressed chicken sold at a shop.";
       try {
         const upstream = await fetch(apiBase + "/analytics/explain-external", {
           method: "POST",
@@ -254,16 +328,16 @@ export default async function handler(request, response) {
           },
           body: JSON.stringify({
             source_kind: sourceKind,
-            commodity: evidence.commodity,
-            geography: evidence.city,
+            commodity: evidence.displayName || evidence.commodity,
+            geography: evidence.geography || evidence.city,
             latest_price: latestPrice,
             base_unit: baseUnit,
             report_date: evidence.reportDate,
-            source: sourceKind === "hood" ? "Hood local shop listings" : "Egg & Chicken Rates",
-            context: sourceContext + (evidence.rateMeaning ? " " + clean(evidence.rateMeaning, 180) : ""),
-            price_range_low: sourceKind === "hood" ? Number(evidence.lowest) : undefined,
-            price_range_high: sourceKind === "hood" ? Number(evidence.highest) : undefined,
-            shop_count: sourceKind === "hood" && evidence.shopCount != null ? Number(evidence.shopCount) : undefined,
+            source: sourceKind === "agmarknet-rbz" ? "Government Open Data Platform / AGMARKNET" : sourceKind === "hood" || sourceKind === "hood-vegetable" ? "Hood local shop listings" : "Egg & Chicken Rates",
+            context: sourceContext + (evidence.rateMeaning ? " " + clean(evidence.rateMeaning, 240) : ""),
+            price_range_low: ["hood", "hood-vegetable"].includes(sourceKind) ? Number(evidence.lowest) : sourceKind === "agmarknet-rbz" ? Number(evidence.minPricePerKg) : undefined,
+            price_range_high: ["hood", "hood-vegetable"].includes(sourceKind) ? Number(evidence.highest) : sourceKind === "agmarknet-rbz" ? Number(evidence.maxPricePerKg) : undefined,
+            shop_count: ["hood", "hood-vegetable"].includes(sourceKind) && evidence.shopCount != null ? Number(evidence.shopCount) : undefined,
             question,
           }),
           signal: AbortSignal.timeout(30000),

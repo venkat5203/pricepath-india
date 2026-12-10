@@ -43,8 +43,10 @@ def deterministic_explanation(metrics: dict[str, Any], question: str | None = No
                 f"₹{float(price_range_high):.2f}"
                 + (f" across {int(shop_count)} shops." if shop_count else ".")
             )
-        if metrics.get("source_kind") == "hood":
-            movement += " This is a current shop-listing snapshot, not a historical price series."
+        if metrics.get("source_kind") in {"hood", "hood-vegetable"}:
+            movement += " This is a current retailer-listing snapshot, not a historical price series or a guaranteed price at every shop."
+        elif metrics.get("source_kind") == "agmarknet-rbz":
+            movement += " This is a Rythu Bazaar market-reported modal rate, not a guaranteed price at every individual stall. The publisher's source unit was rupees per quintal; PRICEPATH converts it to rupees per kg."
         elif metrics.get("source_kind") == "poultry":
             movement += " This is a published poultry trade reference, not necessarily the retail price you pay."
         if not recent:
@@ -178,6 +180,8 @@ def _ask_gemini(metrics: dict[str, Any], question: str) -> str:
         "For questions asking what a shopper can do, give two practical, low-risk options such as comparing the same grade/cut and unit across shops, planning quantities to reduce waste, or considering a familiar alternative if suitable. "
         "Label broader supply-chain or policy ideas as possibilities to investigate, not findings or guaranteed fixes. "
         "For a current shop snapshot or trade reference with no history, clearly say there is no comparable earlier report. "
+        "A Rythu Bazaar market-reported modal rate is a market reference, not a guarantee of the exact price at every stall; preserve the market name and report date. "
+        "When the supplied context says the source is ₹ per quintal converted to ₹ per kg, preserve that conversion and do not invent a different unit. "
         "Do not confuse a suggested wholesale price, live-bird rate or national average with a local dressed-meat shop price. "
         "Do not mention model names, datasets, JSON or technical jargon."
     )

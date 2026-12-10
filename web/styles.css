@@ -994,3 +994,85 @@ html[data-theme="dark"] .produce-image-fallback{background:#27352e;color:#b7caac
   .vegetable-market-note{padding:12px;gap:9px}
 }
 @media(max-width:360px){.vegetable-price-grid{grid-template-columns:1fr 1fr}.vegetable-photo-wrap{height:104px}}
+
+
+/* Source switch and official Rythu Bazaar market cards */
+.veg-source-tabs{display:flex;align-items:center;gap:6px;margin:0 0 14px;padding:4px;border:1px solid var(--line);border-radius:11px;background:var(--surface-soft);width:max-content;max-width:100%}
+.veg-source-tab{display:inline-flex;align-items:center;gap:7px;border:0;border-radius:8px;padding:9px 13px;background:transparent;color:var(--muted);font:inherit;font-size:10px;font-weight:800;cursor:pointer;transition:background .15s ease,color .15s ease,box-shadow .15s ease}
+.veg-source-tab.active{background:var(--surface);color:var(--forest);box-shadow:0 1px 5px #252d2712}
+.veg-source-tab:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.veg-source-tab span{color:var(--green);font-size:9px}
+.market-report-card{border-color:#b9c8b4}
+.market-report-card:hover{border-color:#829c7c}
+.market-photo-tag{background:#284e3ce8;color:#fffdf0;border-color:#fff6}
+.market-price-kind{margin:-2px 0 8px;color:var(--muted);font-size:7px;font-weight:700;letter-spacing:.02em}
+.market-card-location{margin-top:8px;padding:7px 0 6px;border-bottom:1px solid var(--line)}
+.market-card-location b{display:block;color:var(--forest);font-size:8px;line-height:1.35}
+.market-card-location small{display:block;margin-top:3px;color:var(--muted);font-size:7px;line-height:1.4}
+.vegetable-market-note a{color:var(--green)}
+html[data-theme="dark"] .veg-source-tabs{background:var(--surface-soft);border-color:var(--line)}
+html[data-theme="dark"] .veg-source-tab.active{background:#263b31;color:#e1ecdd}
+html[data-theme="dark"] .market-report-card{border-color:#435c4d}
+html[data-theme="dark"] .market-photo-tag{background:#203e31;color:#eaf3e6;border-color:#587461}
+@media(max-width:620px){
+  .veg-source-tabs{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .veg-source-tab{justify-content:center;padding:9px 7px;font-size:9px}
+  .market-card-location b{font-size:8px}
+}
+
+
+/* Produce illustrations used only when a suitable matching photo is not available */
+.produce-art{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 7px 5px #34241420)}
+.produce-image-fallback .produce-art{width:30px;height:30px}
+.vegetable-photo-fallback>span{display:grid;place-items:center;width:100%;height:100%}
+.vegetable-photo-fallback .produce-art{width:126px;height:126px;max-width:90%;max-height:90%}
+html[data-theme="dark"] .produce-art{filter:drop-shadow(0 7px 6px #0006)}
+
+
+/* Visible attribution for image assets */
+.rate-item-photo-wrap{position:relative;display:block;flex:0 0 40px;width:40px;height:40px;border-radius:10px;overflow:hidden;background:#f5f0e5}
+.rate-item-photo-wrap .rate-item-image{display:block;width:100%;height:100%;object-fit:cover}
+.rate-item-photo-credit{position:absolute;right:3px;bottom:3px;display:grid;place-items:center;width:13px;height:13px;border:1px solid #ffffffaa;border-radius:50%;background:#1b2a22d9;color:#fff;font-size:8px;font-weight:900;text-decoration:none}
+.veg-photo-credit{position:absolute;left:0;right:0;bottom:0;z-index:2;display:block;overflow:hidden;padding:5px 6px;background:#17251de8;color:#fff8e9;font-size:6px;font-weight:700;line-height:1.2;text-overflow:ellipsis;white-space:nowrap;text-decoration:none}
+.veg-photo-credit:hover{text-decoration:underline}
+html[data-theme="dark"] .rate-item-photo-wrap{background:#27352e}
+@media(max-width:620px){.veg-photo-credit{font-size:5.5px;padding:4px 5px}}
+
+
+/* Produce image credits and local market selector */
+.rate-item-photo-wrap{position:relative;display:block;flex:0 0 40px;width:40px;height:40px}
+.rate-item-photo-wrap .rate-item-image{width:100%;height:100%}
+.rate-item-photo-credit{position:absolute;right:2px;bottom:2px;display:grid;place-items:center;width:13px;height:13px;border-radius:50%;background:#fffdf0e8;color:#3a5541;font-size:8px;font-weight:900;text-decoration:none}
+.veg-photo-credit{position:absolute;left:7px;right:7px;bottom:6px;overflow:hidden;padding:4px 6px;border-radius:5px;background:#fffdf0e8;color:#385841;font-size:7px;text-overflow:ellipsis;white-space:nowrap;text-decoration:none}
+.vegetable-photo-wrap:has(.veg-photo-credit){display:block}
+.veg-market-filter{display:none;align-items:center;gap:7px;min-width:210px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--muted);font-size:9px}
+.veg-market-filter.is-visible{display:flex}
+.veg-market-filter select{max-width:260px;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-weight:700}
+.produce-art{display:block;width:100%;height:100%;overflow:visible}
+.produce-image-fallback .produce-art{width:34px;height:34px}
+.vegetable-photo-fallback .produce-art{width:min(78%,110px);height:min(78%,110px)}
+html[data-theme="dark"] .rate-item-photo-credit,html[data-theme="dark"] .veg-photo-credit{background:#1b2a22;color:#c5d6c6}
+@media(max-width:620px){
+  .veg-market-filter{width:100%;min-width:0}
+  .veg-market-filter select{flex:1;max-width:none}
+}
+
+
+/* Explicit source refresh */
+.veg-refresh-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--forest);font:inherit;font-size:9px;font-weight:800;cursor:pointer;transition:background .15s ease,border-color .15s ease,opacity .15s ease}
+.veg-refresh-button:hover:not(:disabled){border-color:var(--green);background:var(--surface-soft)}
+.veg-refresh-button:disabled{opacity:.6;cursor:wait}
+.veg-refresh-button.is-refreshing>span{display:inline-block;animation:veg-refresh-spin .9s linear infinite}
+@keyframes veg-refresh-spin{to{transform:rotate(360deg)}}
+@media(max-width:620px){.veg-refresh-button{width:100%}}
+
+
+/* Like-for-like commodity comparison: retailer listing versus market modal references */
+.veg-market-compare{margin-top:8px;padding:8px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft)}
+.veg-market-compare>div{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.veg-market-compare>div span{color:var(--muted);font-size:7px;font-weight:750}
+.veg-market-compare>div b{color:var(--forest);font-size:10px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.veg-market-compare small{display:block;margin-top:3px;color:var(--muted);font-size:7px}
+.veg-market-compare p{margin:5px 0 0;color:var(--muted);font-size:7px;line-height:1.45}
+.veg-market-compare.is-pending{border-style:dashed}
+.veg-market-compare.is-pending small{margin:0}
