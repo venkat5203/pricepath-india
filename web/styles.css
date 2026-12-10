@@ -932,3 +932,65 @@ html[data-theme="dark"] .basket-text-button{color:#c7dabe}
   .basket-summary{padding:17px}
 }
 @media(max-width:390px){.basket-line{grid-template-columns:minmax(0,1fr) 74px 82px 22px}.basket-add-row{gap:6px}.basket-add-button{padding:0 9px;font-size:9px}}
+
+
+/* Hyderabad consumer vegetable shop prices */
+.rate-item-image{display:block;flex:0 0 40px;width:40px;height:40px;border-radius:10px;object-fit:cover;background:#f5f0e5}
+.produce-image-fallback{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border-radius:10px;background:#eef0e8;color:#647b52;font-size:20px}
+.vegetable-consumer-section{margin:36px 0 42px;padding:22px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,var(--surface),var(--surface-soft));box-shadow:var(--shadow-soft)}
+.vegetable-consumer-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px}
+.vegetable-consumer-head h2{margin:6px 0 0;color:var(--ink);font-size:26px;letter-spacing:-.045em}
+.vegetable-consumer-head p{max-width:580px;margin:7px 0 0;color:var(--muted);font-size:11px;line-height:1.65}
+.veg-location-pill{flex:0 0 auto;padding:8px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--forest);font-size:9px;font-weight:800;letter-spacing:.02em}
+.veg-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:18px 0 15px}
+.veg-search{display:flex;align-items:center;gap:9px;width:min(400px,100%);padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--muted)}
+.veg-search>span{font-size:20px;line-height:1}
+.veg-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:11px}
+.veg-search input::placeholder{color:#9b968b}
+.vegetable-price-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:11px}
+.vegetable-price-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--surface);transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.vegetable-price-card:hover{transform:translateY(-2px);border-color:#b9b6a6;box-shadow:0 9px 22px #2e2b1c12}
+.vegetable-photo-wrap{position:relative;display:grid;place-items:center;height:142px;overflow:hidden;background:#f6f1e7}
+.vegetable-product-photo{display:block;width:100%;height:100%;object-fit:cover}
+.vegetable-photo-fallback{display:grid;place-items:center;width:100%;height:100%;background:radial-gradient(circle at 50% 45%,#f9f5e9,#ebe5d7);color:#6c8057}
+.vegetable-photo-fallback span{font-size:54px;filter:drop-shadow(0 7px 7px #33271220)}
+.vegetable-photo-tag{position:absolute;left:9px;top:9px;padding:5px 7px;border:1px solid #ffffffae;border-radius:5px;background:#fffdf0e8;color:#385841;font-size:7px;font-weight:850;letter-spacing:.09em}
+.vegetable-card-body{padding:11px 11px 10px}
+.vegetable-card-title{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:20px}
+.vegetable-card-title h3{overflow:hidden;margin:0;color:var(--ink);font-size:11px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
+.vegetable-card-title>span{flex:0 0 auto;color:var(--muted);font-size:8px}
+.vegetable-price-main{display:flex;align-items:baseline;gap:4px;margin:8px 0 9px}
+.vegetable-price-main strong{color:var(--forest);font-size:25px;line-height:1;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+.vegetable-price-main>span{color:var(--muted);font-size:9px}
+.vegetable-range{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:7px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--muted);font-size:8px}
+.vegetable-range span:last-child{text-align:right}
+.vegetable-range b{margin-left:3px;color:var(--ink);font-size:9px;font-variant-numeric:tabular-nums}
+.vegetable-card-foot{display:flex;justify-content:space-between;align-items:center;gap:5px;margin-top:8px;color:var(--muted);font-size:7px}
+.vegetable-card-foot a{color:var(--green);font-weight:750;text-decoration:none;white-space:nowrap}
+.vegetable-ask-button{margin-top:9px}
+.vegetable-market-note{display:flex;gap:13px;margin-top:16px;padding:15px 16px;border:1px dashed var(--line);border-radius:11px;background:var(--surface)}
+.veg-market-icon{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border-radius:9px;background:var(--surface-soft);color:var(--green);font-size:18px}
+.vegetable-market-note h3{margin:4px 0 4px;color:var(--ink);font-size:12px}
+.vegetable-market-note p{max-width:780px;margin:0;color:var(--muted);font-size:9px;line-height:1.6}
+.vegetable-market-note a{display:inline-block;margin-top:7px;color:var(--green);font-size:9px;font-weight:800;text-decoration:none}
+.veg-footnote{margin:11px 1px 0;color:var(--muted);font-size:8px;line-height:1.6}
+html[data-theme="dark"] .vegetable-consumer-section{background:linear-gradient(145deg,var(--surface),var(--surface-soft))}
+html[data-theme="dark"] .vegetable-photo-wrap,html[data-theme="dark"] .vegetable-photo-fallback{background:#27352e}
+html[data-theme="dark"] .vegetable-photo-tag{border-color:#3d5146;background:#1b2a22;color:#c5d6c6}
+html[data-theme="dark"] .rate-item-image{background:#27352e}
+html[data-theme="dark"] .produce-image-fallback{background:#27352e;color:#b7caac}
+@media(max-width:1120px){.vegetable-price-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:850px){.vegetable-price-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){
+  .vegetable-consumer-section{padding:15px 12px;margin:28px 0 32px}
+  .vegetable-consumer-head{align-items:flex-start;flex-direction:column;gap:10px}
+  .vegetable-consumer-head h2{font-size:22px}
+  .veg-toolbar{align-items:stretch;flex-direction:column;gap:8px}
+  .veg-search{width:auto}
+  .vegetable-price-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .vegetable-photo-wrap{height:118px}
+  .vegetable-card-body{padding:9px}
+  .vegetable-price-main strong{font-size:23px}
+  .vegetable-market-note{padding:12px;gap:9px}
+}
+@media(max-width:360px){.vegetable-price-grid{grid-template-columns:1fr 1fr}.vegetable-photo-wrap{height:104px}}

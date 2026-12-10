@@ -1,0 +1,212 @@
+{
+  "tomato": {
+    "path": "/assets/produce/tomato.jpg",
+    "title": "File:Organic home-grown tomatoes - unripe to ripe.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Organic_home-grown_tomatoes_-_unripe_to_ripe.jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Michal Klajban",
+    "credit": "Own work",
+    "search": "tomato fruit"
+  },
+  "onion": {
+    "path": "/assets/produce/onion.jpg",
+    "title": "File:Bulk red onions vegetables, April 2023.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Bulk_red_onions_vegetables,_April_2023.jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Grace789",
+    "credit": "Own work",
+    "search": "red onion vegetable"
+  },
+  "brinjal": {
+    "path": "/assets/produce/brinjal.jpg",
+    "title": "File:Eggplant aubergine brinjal.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Eggplant_aubergine_brinjal.jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "A3 Baard",
+    "credit": "Own work",
+    "search": "eggplant aubergine vegetable"
+  },
+  "lady-finger": {
+    "path": "/assets/produce/lady-finger.jpg",
+    "title": "File:Lady's fingers (Okra) in Chennai.JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:Lady%27s_fingers_(Okra)_in_Chennai.JPG",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "artist": "Aravind Sivaraj",
+    "credit": "Own work",
+    "search": "okra lady finger vegetable"
+  },
+  "green-chilli": {
+    "path": "/assets/produce/green-chilli.jpg",
+    "title": "File:An young green chili with plant and leaves.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:An_young_green_chili_with_plant_and_leaves.jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Billjones94",
+    "credit": "Own work",
+    "search": "green chili pepper"
+  },
+  "cabbage": {
+    "path": "/assets/produce/cabbage.jpg",
+    "title": "File:A cabbage vegetables.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:A_cabbage_vegetables.jpg",
+    "license": "CC0",
+    "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "artist": "Salma kyari",
+    "credit": "Own work",
+    "search": "cabbage vegetable"
+  },
+  "cauliflower": {
+    "path": "/assets/produce/cauliflower.jpg",
+    "title": "File:7367-Brassica oleracea var. botrytis.JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:7367-Brassica_oleracea_var._botrytis.JPG",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "artist": "Malte",
+    "credit": "Own work",
+    "search": "cauliflower vegetable"
+  },
+  "french-beans": {
+    "path": "/assets/produce/french-beans.jpg",
+    "title": "File:Carrot, green beans and other vegetables 01.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Carrot,_green_beans_and_other_vegetables_01.jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Weyham",
+    "credit": "Own work",
+    "search": "green beans vegetable"
+  },
+  "jaggery": {
+    "path": "/assets/produce/jaggery.jpg",
+    "title": "File:A Jaggery.JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:A_Jaggery.JPG",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "artist": "Thamizhpparithi Maari",
+    "credit": "Own work",
+    "search": "jaggery gur blocks"
+  },
+  "maida": {
+    "path": "/assets/produce/maida.jpg",
+    "title": "File:111-SC-859 - Pillsbury Flour Mills, Minneapolis, MN - Wheat storage elevator - NARA - 55163051.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:111-SC-859_-_Pillsbury_Flour_Mills,_Minneapolis,_MN_-_Wheat_storage_elevator_-_NARA_-_55163051.jpg",
+    "license": "Public domain",
+    "license_url": "",
+    "artist": "Unknown author Unknown author or not provided",
+    "credit": "U.S. National Archives and Records Administration",
+    "search": "white wheat flour"
+  },
+  "masoor-dal": {
+    "path": "/assets/produce/masoor-dal.jpg",
+    "title": "File:A mix of split lentils, masoor dal India.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:A_mix_of_split_lentils,_masoor_dal_India.jpg",
+    "license": "CC BY-SA 2.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+    "artist": "jasleen_kaur from USA",
+    "credit": "mixed dal",
+    "search": "red lentils masoor dal"
+  },
+  "milk": {
+    "path": "/assets/produce/milk.jpg",
+    "title": "File:Abbotts Glass Milk Bottles 1920s-1960s.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Abbotts_Glass_Milk_Bottles_1920s-1960s.jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Bruce C. Cooper (image)",
+    "credit": "Uploader's collections",
+    "search": "milk glass bottle"
+  },
+  "moong-dal": {
+    "path": "/assets/produce/moong-dal.jpg",
+    "title": "File:Moong Dal.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Moong_Dal.jpg",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "artist": "Sudeshna Banerjee",
+    "credit": "Own work",
+    "search": "mung beans split moong dal"
+  },
+  "mustard-oil": {
+    "path": "/assets/produce/mustard-oil.jpg",
+    "title": "File:Dune Aura Mustard oil bottle picture.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Dune_Aura_Mustard_oil_bottle_picture.jpg",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0",
+    "artist": "Dunesaura",
+    "credit": "Own work",
+    "search": "mustard oil bottle"
+  },
+  "palm-oil": {
+    "path": "/assets/produce/palm-oil.jpg",
+    "title": "File:DZ6 2872 Night market cooks prepare stir-fried dishes and fresh eggs at a bustling street food stall in Klet Kaeo Sattahip.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:DZ6_2872_Night_market_cooks_prepare_stir-fried_dishes_and_fresh_eggs_at_a_bustling_street_food_stall_in_Klet_Kaeo_Sattahip.jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "PattayaPatrol",
+    "credit": "Flickr",
+    "search": "cooking palm oil bottle"
+  },
+  "red-chilli": {
+    "path": "/assets/produce/red-chilli.jpg",
+    "title": "File:Amalfi - limoni e peperoncini - \"lemons and red dried peppers\".jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Amalfi_-_limoni_e_peperoncini_-_%22lemons_and_red_dried_peppers%22.jpg",
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "artist": "Yvon from Netherlands",
+    "credit": "Amalfi - limoni e peperoncini - \"lemons and red dried pepppers\"",
+    "search": "dried red chili peppers"
+  },
+  "cluster-beans": {
+    "path": "/assets/produce/cluster-beans.jpg",
+    "title": "File:Cyamopsis tetragonoloba (guar, cluster bean) (SaatPilot).jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Cyamopsis_tetragonoloba_(guar,_cluster_bean)_(SaatPilot).jpg",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0",
+    "artist": "Steffen Bauer ( www.saatpilot.de )",
+    "credit": "Own work",
+    "search": "cluster beans guar vegetable"
+  },
+  "capsicum": {
+    "path": "/assets/produce/capsicum.jpg",
+    "title": "File:Split bell pepper.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Split_bell_pepper.jpg",
+    "license": "CC BY-SA 3.0",
+    "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "artist": "Sanjay Acharya",
+    "credit": "Own work",
+    "search": "green bell pepper capsicum vegetable"
+  },
+  "beetroot": {
+    "path": "/assets/produce/beetroot.jpg",
+    "title": "File:Beetroot(1).jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Beetroot(1).jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Kiwima",
+    "credit": "Own work",
+    "search": "fresh beetroot vegetable"
+  },
+  "bitter-gourd": {
+    "path": "/assets/produce/bitter-gourd.jpg",
+    "title": "File:Fresh Bitter Gourd (Karela) and Organic Green Vegetables at a Bustling Market.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Fresh_Bitter_Gourd_(Karela)_and_Organic_Green_Vegetables_at_a_Bustling_Market.jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Compassfoodie",
+    "credit": "Own work",
+    "search": "bitter gourd karela vegetable"
+  },
+  "ginger": {
+    "path": "/assets/produce/ginger.jpg",
+    "title": "File:Liat Portal for Foodie Disorder - Fresh Ginger Root.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Liat_Portal_for_Foodie_Disorder_-_Fresh_Ginger_Root.jpg",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "HaJunkiyada",
+    "credit": "Own work",
+    "search": "fresh ginger root vegetable"
+  }
+}

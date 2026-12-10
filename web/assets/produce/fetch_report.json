@@ -1,0 +1,161 @@
+{
+  "success": 18,
+  "failed": [
+    {
+      "slug": "flat-beans",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "cluster-beans",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "capsicum",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "cucumber",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "beetroot",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "ridge-gourd",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "bitter-gourd",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "ginger",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "garlic",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "sweet-potato",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "wheat",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "bajra",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "jowar",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "ragi",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "rice",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "broken-rice",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "banana",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "besan",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "black-pepper",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "butter",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "coriander",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "cumin",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "ghee",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "eggs",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "gram-dal",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "groundnut-oil",
+      "reason": "No accepted openly licensed image found"
+    },
+    {
+      "slug": "salt",
+      "reason": "No accepted openly licensed image found"
+    },
+    {
+      "slug": "soybean-oil",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "sugar",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "suji",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "sunflower-oil",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "tea",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "tur-dal",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "turmeric",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "urad-dal",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "vanaspati",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "chicken",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "mutton",
+      "reason": "HTTP Error 429: Too Many Requests"
+    },
+    {
+      "slug": "fish",
+      "reason": "HTTP Error 429: Too Many Requests"
+    }
+  ]
+}

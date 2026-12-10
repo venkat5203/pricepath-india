@@ -13,6 +13,8 @@ const state = {
   dailyHistory: [],
   assistantItems: {},
   nonvegData: null,
+  vegetableSearch: "",
+  produceImageManifest: {},
   nonvegCity: "Hyderabad",
   assistantItem: null,
   assistantHistory: [],
@@ -805,7 +807,7 @@ function renderDailyCard(item, index) {
   const askId = "food-" + String(index) + "-" + slugify(item.commodity) + "-" + slugify(item.price_type);
   state.assistantItems[askId] = { ...item, sourceKind: "produce", id: askId };
   return '<article class="daily-rate-card">'
-    + '<div class="rate-card-top"><div class="rate-name-wrap"><span class="rate-initial" aria-hidden="true">' + escapeHtml(String(item.commodity || "?").slice(0, 1).toUpperCase()) + '</span><div class="rate-name"><b>' + escapeHtml(item.commodity) + '</b><small>' + escapeHtml(item.geography || "India") + ' · ' + escapeHtml(priceTypeLabel(item.price_type)) + '</small></div></div>' + change + '</div>'
+    + '<div class="rate-card-top"><div class="rate-name-wrap">' + produceImageMarkup(item.commodity) + '<div class="rate-name"><b>' + escapeHtml(item.commodity) + '</b><small>' + escapeHtml(item.geography || "India") + ' · ' + escapeHtml(priceTypeLabel(item.price_type)) + '</small></div></div>' + change + '</div>'
     + '<div class="rate-card-middle"><div class="rate-current"><strong>' + money(item.latest_price) + '</strong><span>/ ' + escapeHtml(unit) + '</span></div><div class="rate-chart-wrap">' + sparklineMarkup(item) + '<small>Recent reports</small></div></div>'
     + '<div class="rate-card-foot"><span>Report ' + escapeHtml(dateLabel(item.latest_date)) + '</span><span>' + escapeHtml(changeNote) + '</span></div><div class="rate-card-previous">' + escapeHtml(previous) + '</div>'
     + '<div class="rate-card-actions"><button type="button" class="rate-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this price</button></div>'
@@ -1119,6 +1121,154 @@ function nonvegChange(item) {
   return '<span class="nonveg-change flat">' + escapeHtml(change.label || "No change reported") + '</span>';
 }
 
+const PRODUCE_IMAGE_KEYS = {
+  tomato: "tomato",
+  onion: "onion",
+  potato: "potato",
+  brinjal: "brinjal",
+  eggplant: "brinjal",
+  "lady finger": "lady-finger",
+  "lady-finger": "lady-finger",
+  okra: "lady-finger",
+  "green chilli": "green-chilli",
+  "green-chilli": "green-chilli",
+  carrot: "carrot",
+  cabbage: "cabbage",
+  cauliflower: "cauliflower",
+  beans: "french-beans",
+  "french beans": "french-beans",
+  "flat beans": "flat-beans",
+  "cluster beans": "cluster-beans",
+  "green capsicum": "capsicum",
+  cucumber: "cucumber",
+  beetroot: "beetroot",
+  "ridge gourd": "ridge-gourd",
+  "bitter gourd": "bitter-gourd",
+  ginger: "ginger",
+  garlic: "garlic",
+  "sweet potato": "sweet-potato",
+  jaggery: "jaggery",
+  gur: "jaggery",
+  maida: "maida",
+  "masoor dal": "masoor-dal",
+  "red lentils": "masoor-dal",
+  milk: "milk",
+  "moong dal": "moong-dal",
+  "mung dal": "moong-dal",
+  "mustard oil": "mustard-oil",
+  "palm oil": "palm-oil",
+  "red chilli": "red-chilli",
+  "red chili": "red-chilli",
+};
+
+const VEGETABLE_EMOJI = {
+  tomato: "🍅",
+  onion: "🧅",
+  potato: "🥔",
+  brinjal: "🍆",
+  "lady finger": "🫛",
+  "green chilli": "🌶️",
+  carrot: "🥕",
+  cabbage: "🥬",
+  cauliflower: "🥦",
+  beans: "🫘",
+  "flat beans": "🫛",
+  "cluster beans": "🫛",
+  "green capsicum": "🫑",
+  cucumber: "🥒",
+  beetroot: "🫜",
+  "ridge gourd": "🥒",
+  "bitter gourd": "🥒",
+  ginger: "🫚",
+  garlic: "🧄",
+  "sweet potato": "🍠",
+};
+
+function imageSlug(name) {
+  const key = String(name || "").trim().toLowerCase();
+  return PRODUCE_IMAGE_KEYS[key] || key.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function produceImageMarkup(name, className = "rate-item-image") {
+  const slug = imageSlug(name);
+  const asset = state.produceImageManifest?.[slug];
+  if (asset?.path) {
+    const title = [asset.title, asset.license, asset.artist].filter(Boolean).join(" · ");
+    return '<img class="' + className + '" src="' + escapeHtml(asset.path) + '" alt="' + escapeHtml(name) + '" title="' + escapeHtml(title) + '" loading="lazy" decoding="async">';
+  }
+  const emoji = VEGETABLE_EMOJI[String(name || "").trim().toLowerCase()] || "✳";
+  return '<span class="produce-image-fallback" role="img" aria-label="' + escapeHtml(name) + '">' + emoji + '</span>';
+}
+
+function vegetableImageMarkup(item) {
+  const name = String(item.displayName || item.commodity || "");
+  const slug = imageSlug(name);
+  const asset = state.produceImageManifest?.[slug];
+  if (asset?.path) {
+    const title = [asset.title, asset.license, asset.artist].filter(Boolean).join(" · ");
+    return '<img class="vegetable-product-photo" src="' + escapeHtml(asset.path) + '" alt="' + escapeHtml(name) + '" title="' + escapeHtml(title) + '" loading="lazy" decoding="async">';
+  }
+  const emoji = VEGETABLE_EMOJI[name.trim().toLowerCase()] || "🥬";
+  return '<div class="vegetable-photo-fallback" role="img" aria-label="' + escapeHtml(name) + '"><span>' + emoji + '</span></div>';
+}
+
+async function loadProduceImageManifest() {
+  try {
+    const response = await fetch("/assets/produce/manifest.json", { cache: "force-cache" });
+    if (!response.ok) return;
+    const manifest = await response.json();
+    state.produceImageManifest = manifest && typeof manifest === "object" ? manifest : {};
+    renderVegetableRates();
+    renderDailyRates();
+  } catch (_error) {
+    // The price data remains usable when photo credits or photo metadata are offline.
+  }
+}
+
+function renderVegetableCard(item, index) {
+  const askId = "vegetable-" + item.slug + "-" + index;
+  state.assistantItems[askId] = {
+    ...item,
+    id: askId,
+    sourceKind: "hood-vegetable",
+    displayUnit: "kg",
+    price: item.typical,
+  };
+  return '<article class="vegetable-price-card">'
+    + '<div class="vegetable-photo-wrap">' + vegetableImageMarkup(item)
+    + '<span class="vegetable-photo-tag">LOCAL SHOP</span></div>'
+    + '<div class="vegetable-card-body">'
+    + '<div class="vegetable-card-title"><h3>' + escapeHtml(item.displayName || item.commodity) + '</h3><span>' + item.shopCount + ' shops</span></div>'
+    + '<div class="vegetable-price-main"><strong>' + nonvegMoney(item.typical, 0) + '</strong><span>/ kg</span></div>'
+    + '<div class="vegetable-range"><span>Low <b>' + nonvegMoney(item.lowest, 0) + '</b></span><span>High <b>' + nonvegMoney(item.highest, 0) + '</b></span></div>'
+    + '<div class="vegetable-card-foot"><span>Report ' + escapeHtml(dateLabel(item.reportDate)) + '</span><a href="' + escapeHtml(item.sourceUrl) + '" target="_blank" rel="noreferrer">Source ↗</a></div>'
+    + '<button type="button" class="rate-ask-button vegetable-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this price</button>'
+    + '</div></article>';
+}
+
+function renderVegetableRates() {
+  const container = $("vegetableCards");
+  if (!container) return;
+  const dataset = state.nonvegData?.vegetableRates;
+  const rows = dataset?.items || [];
+  if (!rows.length) {
+    $("vegetableUpdated").textContent = "Current shop report unavailable";
+    container.innerHTML = '<div class="daily-empty">A current dated vegetable shop report is unavailable. <a href="https://thehoodapp.in/price/vegetables" target="_blank" rel="noreferrer">Open the local shop source</a>.</div>';
+    return;
+  }
+
+  const query = String(state.vegetableSearch || "").trim().toLocaleLowerCase("en-IN");
+  const filtered = rows
+    .filter((item) => !query || String(item.displayName || item.commodity).toLocaleLowerCase("en-IN").includes(query))
+    .sort((a, b) => String(a.displayName || a.commodity).localeCompare(String(b.displayName || b.commodity), "en-IN"));
+
+  $("vegetableUpdated").textContent = "Updated " + (dataset.updatedTime || "today")
+    + " · Report " + dateLabel(dataset.reportDate) + " · " + filtered.length + " of " + rows.length + " items";
+  container.innerHTML = filtered.length
+    ? filtered.map(renderVegetableCard).join("")
+    : '<div class="daily-empty">No vegetable matches "' + escapeHtml(query) + '". Try onion, tomato or beans.</div>';
+}
+
 function renderNonvegCard(item, index) {
   const askId = "protein-" + item.id + "-" + index;
   state.assistantItems[askId] = { ...item, id: item.id, sourceKind: "poultry" };
@@ -1218,9 +1368,11 @@ async function loadNonvegRates() {
     select.value = state.nonvegCity;
     renderNonvegRates();
     renderHoodRates();
+    renderVegetableRates();
   } catch (_error) {
     $("nonvegUpdated").textContent = "The poultry publisher could not be reached. Check the source pages directly.";
     container.innerHTML = '<div class="daily-empty">Dated egg and broiler rates are temporarily unavailable. <a href="https://eggandchickenrates.in/" target="_blank" rel="noreferrer">Open the publisher</a>.</div>';
+    renderVegetableRates();
   }
 }
 
@@ -1261,11 +1413,13 @@ function openPriceAssistant(item) {
   const dialog = $("priceAiDialog");
   const isPoultry = item.sourceKind === "poultry";
   const isHood = item.sourceKind === "hood";
-  const price = isPoultry ? item.price : isHood ? item.typical : item.latest_price;
-  const unit = isPoultry ? item.displayUnit : isHood ? item.displayUnit : shortUnit(item.base_unit);
-  const reportDate = isPoultry || isHood ? item.reportDate : item.latest_date;
-  const meaning = isPoultry || isHood ? item.rateMeaning : "Published national average; not a quote from every local shop.";
-  $("priceAiTitle").textContent = "Understand " + String(item.commodity || "this price");
+  const isHoodVegetable = item.sourceKind === "hood-vegetable";
+  const isLocalShop = isHood || isHoodVegetable;
+  const price = isPoultry ? item.price : isLocalShop ? item.typical : item.latest_price;
+  const unit = isPoultry ? item.displayUnit : isLocalShop ? item.displayUnit : shortUnit(item.base_unit);
+  const reportDate = isPoultry || isLocalShop ? item.reportDate : item.latest_date;
+  const meaning = isPoultry || isLocalShop ? item.rateMeaning : "Published national average; not a quote from every local shop.";
+  $("priceAiTitle").textContent = "Understand " + String(item.displayName || item.commodity || "this price");
   $("priceAiContext").innerHTML = '<div class="ai-context-name"><b>' + escapeHtml(item.commodity) + '</b><span>' + escapeHtml(item.geography || item.city || "India") + '</span></div>'
     + '<div class="ai-context-price"><strong>' + nonvegMoney(price) + '</strong><span>per ' + escapeHtml(unit) + '</span></div>'
     + '<div class="ai-context-meta"><span>Report ' + escapeHtml(dateLabel(reportDate)) + '</span><span>' + escapeHtml(meaning) + '</span></div>';
@@ -1468,6 +1622,11 @@ function initTheme() {
   applyThemePreference();
 }
 
+$("vegetableSearch").addEventListener("input", (event) => {
+  state.vegetableSearch = event.target.value || "";
+  renderVegetableRates();
+});
+
 $("nonvegCity").addEventListener("change", (event) => {
   state.nonvegCity = event.target.value;
   renderNonvegRates();
@@ -1477,3 +1636,5 @@ initTheme();
 initPriceAssistant();
 initHouseholdBasket();
 loadNonvegRates();
+
+loadProduceImageManifest(); // load credited product photos

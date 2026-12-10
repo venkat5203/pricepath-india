@@ -1,0 +1,30 @@
+{
+  "success": [
+    "potato",
+    "cluster-beans",
+    "capsicum",
+    "beetroot",
+    "ridge-gourd",
+    "bitter-gourd",
+    "ginger",
+    "sweet-potato"
+  ],
+  "failed": [
+    {
+      "slug": "carrot",
+      "reason": "No relevant openly licensed photograph found"
+    },
+    {
+      "slug": "flat-beans",
+      "reason": "No relevant openly licensed photograph found"
+    },
+    {
+      "slug": "cucumber",
+      "reason": "No relevant openly licensed photograph found"
+    },
+    {
+      "slug": "garlic",
+      "reason": "No relevant openly licensed photograph found"
+    }
+  ]
+}

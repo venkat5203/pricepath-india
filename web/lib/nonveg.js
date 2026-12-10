@@ -3,6 +3,7 @@ const POULTRY_METHOD = "https://eggandchickenrates.in/how-we-collect-rates/";
 const NFDB_DASHBOARD = "https://fmpisnfdb.in/prices/dashboard";
 const NFDB_TELANGANA_MARKETS = "https://fmpisnfdb.in/markets/listing/25";
 const HOOD_MUTTON = "https://thehoodapp.in/price/mutton";
+const HOOD_VEGETABLES = "https://thehoodapp.in/price/vegetables";
 const HOOD_CHICKEN = "https://thehoodapp.in/price/chicken";
 
 let cachedAt = 0;
@@ -11,6 +12,7 @@ let pending = null;
 
 function cleanText(value) {
   return String(value || "")
+    .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/<[^>]*>/g, " ")
     .replace(/&nbsp;|&#160;/gi, " ")
@@ -228,6 +230,139 @@ function parseHoodCard(config, html) {
   };
 }
 
+
+
+function parseHoodVegetableRates(html) {
+  let dataset = null;
+  for (const jsonLd of html.matchAll(
+    /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+  )) {
+    try {
+      const structured = JSON.parse(jsonLd[1]);
+      const graph = Array.isArray(structured["@graph"]) ? structured["@graph"] : [structured];
+      dataset = graph.find((item) =>
+        String(item["@type"] || "").toLowerCase() === "dataset",
+      ) || null;
+      if (dataset) break;
+    } catch (_error) {
+      continue;
+    }
+  }
+  if (!dataset) return null;
+
+  const reportDate = String(dataset?.temporalCoverage || dataset?.dateModified || "").slice(0, 10);
+  const modifiedAt = String(dataset?.dateModified || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(reportDate) || !Number.isFinite(Date.parse(modifiedAt))) {
+    return null;
+  }
+
+  const captions = [...html.matchAll(/<caption\b[^>]*>([\s\S]*?)<\/caption>/gi)];
+  const caption = captions.find((entry) =>
+    cleanText(entry[1]).toLowerCase().includes("lowest, typical and highest price"),
+  );
+  if (!caption) return null;
+
+  const captionIndex = caption.index ?? -1;
+  const tableStart = html.lastIndexOf("<table", captionIndex);
+  const tableEnd = html.indexOf("</table>", captionIndex);
+  if (tableStart < 0 || tableEnd < 0) return null;
+  const table = html.slice(tableStart, tableEnd);
+
+  const amount = (cell) => {
+    const match = cleanText(cell).match(/₹?\s*([\d,]+(?:\.\d{1,2})?)/);
+    return match ? Number(match[1].replace(/,/g, "")) : null;
+  };
+  const items = [];
+
+  for (const rowMatch of table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const row = rowMatch[1];
+    const anchor = row.match(
+      /<a\b[^>]*href=["']#([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i,
+    );
+    if (!anchor) continue;
+
+    const shopSpan = row.match(/<span\b[^>]*>([\s\S]*?)<\/span>/i);
+    const shopMatch = cleanText(shopSpan?.[1] || "").match(/(\d+)\s+shops?/i);
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)];
+    if (!shopMatch || cells.length !== 3) continue;
+
+    const slug = cleanText(anchor[1]).toLowerCase();
+    const commodity = cleanText(anchor[2]);
+    const shopCount = Number(shopMatch[1]);
+    const lowest = amount(cells[0][1]);
+    const typical = amount(cells[1][1]);
+    const highest = amount(cells[2][1]);
+
+    if (!slug || !commodity || shopCount < 3) continue;
+    if (![lowest, typical, highest].every((value) => Number.isFinite(value) && value > 0)) continue;
+    if (lowest > typical || typical > highest) continue;
+
+    items.push({
+      id: "hood-vegetable-" + slug,
+      slug,
+      commodity,
+      displayName: commodity.replace(/\s*\([^)]*\)\s*$/, ""),
+      geography: "Hyderabad, Telangana, India",
+      city: "Hyderabad",
+      category: "vegetable",
+      source: "Hood",
+      sourceUrl: HOOD_VEGETABLES,
+      reportDate,
+      updatedAt: modifiedAt,
+      updatedTime: new Date(modifiedAt).toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "numeric",
+        minute: "2-digit",
+      }) + " IST",
+      lowest,
+      typical,
+      highest,
+      price: typical,
+      shopCount,
+      unit: "kg",
+      displayUnit: "kg",
+      rateMeaning: "Typical (median) shop selling price across participating Hyderabad shops. This is not a Rythu Bazaar or wholesale quote.",
+      isRetailPrice: true,
+      priceLayer: "local_shop_retail",
+    });
+  }
+
+  if (!items.length) return null;
+  return {
+    status: "ok",
+    city: "Hyderabad",
+    geography: "Hyderabad, Telangana, India",
+    source: "Hood",
+    sourceUrl: HOOD_VEGETABLES,
+    reportDate,
+    updatedAt: modifiedAt,
+    updatedTime: new Date(modifiedAt).toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "numeric",
+      minute: "2-digit",
+    }) + " IST",
+    unit: "kg",
+    items,
+    rateMeaning: "Retailer-listed local selling prices normalized per kg. The typical price is the median across the shops that currently list the item; the low and high values show the observed range. Prices exclude delivery.",
+  };
+}
+
+async function fetchHoodVegetableRates() {
+  try {
+    const response = await fetch(HOOD_VEGETABLES, {
+      headers: {
+        "user-agent": "Mozilla/5.0 (compatible; PRICEPATHIndia/1.0)",
+        accept: "text/html",
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error("Hood vegetables returned " + response.status);
+    return parseHoodVegetableRates(await response.text());
+  } catch (_error) {
+    return null;
+  }
+}
+
 async function fetchHoodRates() {
   const results = await Promise.all(HOOD_PAGES.map(async (page) => {
     try {
@@ -249,13 +384,14 @@ async function fetchHoodRates() {
 }
 
 async function load() {
-  const [poultryResult, localShopRates] = await Promise.all([
+  const [poultryResult, localShopRates, vegetableRates] = await Promise.all([
     fetchPoultry().then((value) => ({ value, error: null })).catch((error) => ({ value: null, error })),
     fetchHoodRates(),
+    fetchHoodVegetableRates(),
   ]);
   const poultry = poultryResult.value;
-  if (!poultry && !localShopRates.length) {
-    throw poultryResult.error || new Error("The poultry and local shop price publishers are temporarily unavailable.");
+  if (!poultry && !localShopRates.length && !vegetableRates?.items?.length) {
+    throw poultryResult.error || new Error("The public food-price publishers are temporarily unavailable.");
   }
   return {
     status: "ok",
@@ -274,6 +410,8 @@ async function load() {
     cullBirds: poultry?.cullBirds || [],
     localShopRates,
     localShopStatus: localShopRates.length === HOOD_PAGES.length ? "ok" : "partial",
+    vegetableRates,
+    vegetableRateStatus: vegetableRates?.items?.length ? "ok" : "unavailable",
     fish: {
       available: true,
       source: "National Fisheries Development Board · Fish Market Price Information System",
@@ -289,6 +427,7 @@ async function load() {
       chickenUrl: HOOD_CHICKEN,
       muttonUrl: HOOD_MUTTON,
       eggsUrl: "https://thehoodapp.in/price/eggs",
+      vegetableUrl: HOOD_VEGETABLES,
       description: "Retailer-listed local selling prices across shops. These are shop prices, not wholesale market rates.",
     },
     retrievedAt: new Date().toISOString(),
