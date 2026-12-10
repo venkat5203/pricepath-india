@@ -13,7 +13,16 @@ export default async function handler(request, response) {
     const data = await getVegetableMarketRates({ forceRefresh });
     return response.status(200).json(data);
   } catch (error) {
-    console.error("PRICEPATH_VEGETABLE_MARKET_FEED_FAILURE", error?.name || "Error");
+    const message = String(error?.message || "Unknown failure")
+      .replace(/api-key=[^&\s]+/gi, "api-key=[redacted]")
+      .replace(/https?:\/\/[^\s?]+\?[^\s]+/gi, "[request-url-redacted]")
+      .slice(0, 240);
+    console.error(
+      "PRICEPATH_VEGETABLE_MARKET_FEED_FAILURE",
+      error?.name || "Error",
+      message,
+      error?.cause?.code || "",
+    );
     return response.status(502).json({
       status: "unavailable",
       isAvailable: false,
