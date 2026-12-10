@@ -172,18 +172,27 @@ function updatedAtLabel(value) {
   }) + " IST";
 }
 
-async function fetchLatest() {
+async function fetchLatest(options = {}) {
+  const apiBase = String(process.env.PRICEPATH_API_BASE_URL || "").replace(/\/+$/, "");
+  const bridgeToken = String(process.env.AI_EXPLAIN_BRIDGE_TOKEN || "");
+  const useRenderRelay = Boolean(apiBase && bridgeToken);
   const query = new URLSearchParams({
     "api-key": OGD_API_KEY,
     format: "json",
     limit: "500",
     "filters[state.keyword]": "Telangana",
   });
-  const response = await fetch(OGD_API + "?" + query.toString(), {
-    headers: {
-      "user-agent": "Mozilla/5.0 (compatible; PRICEPATHIndia/1.0; public government-data client)",
-      accept: "application/json",
-    },
+  const url = useRenderRelay
+    ? apiBase + "/market-prices/rythu-bazaar" + (options.forceRefresh ? "?refresh=true" : "")
+    : OGD_API + "?" + query.toString();
+  const headers = useRenderRelay
+    ? { "X-Pricepath-AI-Bridge-Token": bridgeToken, accept: "application/json" }
+    : {
+        "user-agent": "Mozilla/5.0 (compatible; PRICEPATHIndia/1.0; public government-data client)",
+        accept: "application/json",
+      };
+  const response = await fetch(url, {
+    headers,
     signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw new Error("Government market-data feed returned " + response.status);
@@ -202,7 +211,7 @@ async function fetchLatest() {
     : null;
 
   return {
-    status: items.length ? "ok" : "no_recent_reports",
+    status: payload.status === "stale" ? "stale" : items.length ? "ok" : "no_recent_reports",
     isAvailable: items.length > 0,
     geography: "Hyderabad area, Telangana, India",
     reportDate: newestDate || null,
@@ -211,6 +220,7 @@ async function fetchLatest() {
     metadataAgeDays: metadataAge == null ? null : Number(metadataAge.toFixed(2)),
     marketCount: new Set(items.map((item) => item.market)).size,
     items,
+    staleReason: payload.stale_reason || null,
     source: {
       name: "AGMARKNET via Government Open Data Platform",
       publisher: "Ministry of Agriculture & Farmers Welfare, Government of India",
@@ -229,7 +239,7 @@ export async function getVegetableMarketRates(options = {}) {
   const now = Date.now();
   if (!options.forceRefresh && cacheValue && now - cacheAt < CACHE_MS) return cacheValue;
   if (!pending) {
-    pending = fetchLatest()
+    pending = fetchLatest({ forceRefresh: Boolean(options.forceRefresh) })
       .then((data) => {
         cacheValue = data;
         cacheAt = Date.now();

@@ -11,7 +11,8 @@ from threading import Lock
 from typing import Any, Literal
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, Response
+import httpx
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -79,6 +80,13 @@ _weekly_brief_cache: dict[int, dict[str, Any]] = {}
 _weekly_brief_cache_at: dict[int, float] = {}
 _weekly_brief_lock = Lock()
 _WEEKLY_BRIEF_CACHE_SECONDS = 1800
+
+_RYTHU_BAZAAR_CACHE: dict[str, Any] | None = None
+_RYTHU_BAZAAR_CACHE_AT = 0.0
+_RYTHU_BAZAAR_CACHE_SECONDS = 900
+_RYTHU_BAZAAR_STALE_SECONDS = 21600
+_AGMARKNET_API_URL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
+_AGMARKNET_API_KEY = "579b464db66ec23bdd000001cdc3b564546246a772a26393094f5645"
 
 
 def _run_manual_sync(sync_id: str) -> None:
@@ -164,6 +172,94 @@ def health() -> dict[str, Any]:
             "project": "PRICEPATH India", "version": "0.7.0",
             "database": "postgresql" if settings.database_url else "sqlite",
             "ceda_api_mode": ceda_api_mode, "ai_mode": ai_mode}
+
+
+@app.get("/market-prices/rythu-bazaar")
+async def market_prices_rythu_bazaar(
+    response: Response,
+    refresh: bool = False,
+    x_pricepath_ai_bridge_token: str | None = Header(
+        default=None, alias="X-Pricepath-AI-Bridge-Token"
+    ),
+) -> dict[str, Any]:
+    """Read-only proxy for current Government of India Rythu Bazaar market reports.
+
+    The browser-facing app uses Vercel, while its outbound network cannot reach
+    api.data.gov.in from every serverless region. Render is the trusted server-side
+    relay; only this fixed public dataset can be fetched by this route.
+    """
+    global _RYTHU_BAZAAR_CACHE, _RYTHU_BAZAAR_CACHE_AT
+
+    expected_token = getattr(settings, "ai_explain_bridge_token", "")
+    if not expected_token or not secrets.compare_digest(
+        x_pricepath_ai_bridge_token or "", expected_token
+    ):
+        raise HTTPException(status_code=401, detail="A valid PRICEPATH service token is required.")
+
+    now = time.monotonic()
+    cached_age = now - _RYTHU_BAZAAR_CACHE_AT
+    if not refresh and _RYTHU_BAZAAR_CACHE is not None and cached_age < _RYTHU_BAZAAR_CACHE_SECONDS:
+        if response is not None:
+            response.headers["Cache-Control"] = "private, max-age=300"
+        return {**_RYTHU_BAZAAR_CACHE, "cache_status": "hit"}
+
+    query = {
+        "api-key": _AGMARKNET_API_KEY,
+        "format": "json",
+        "limit": "500",
+        "filters[state.keyword]": "Telangana",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+            upstream = await client.get(
+                _AGMARKNET_API_URL,
+                params=query,
+                headers={
+                    "user-agent": "PRICEPATHIndia/1.0 (consumer food-price transparency service)",
+                    "accept": "application/json",
+                },
+            )
+            upstream.raise_for_status()
+            payload = upstream.json()
+        records = payload.get("records") if isinstance(payload, dict) else None
+        if not isinstance(records, list):
+            raise ValueError("Government market feed did not return a records list.")
+
+        result = {
+            "status": "ok",
+            "records": records,
+            "count": len(records),
+            "total": payload.get("total"),
+            "updated_date": payload.get("updated_date"),
+            "updated_on": payload.get("updated_on"),
+            "source": "AGMARKNET via Government Open Data Platform",
+        }
+        _RYTHU_BAZAAR_CACHE = result
+        _RYTHU_BAZAAR_CACHE_AT = time.monotonic()
+        if response is not None:
+            response.headers["Cache-Control"] = "private, max-age=300"
+        return {**result, "cache_status": "refreshed"}
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Rythu Bazaar source relay failed: %s", type(exc).__name__)
+        if (
+            _RYTHU_BAZAAR_CACHE is not None
+            and cached_age < _RYTHU_BAZAAR_STALE_SECONDS
+        ):
+            if response is not None:
+                response.headers["Cache-Control"] = "private, max-age=60"
+            return {
+                **_RYTHU_BAZAAR_CACHE,
+                "status": "stale",
+                "cache_status": "stale",
+                "stale_reason": (
+                    "The government publisher could not be reached; the last successfully "
+                    "retrieved report is being returned with its original report date."
+                ),
+            }
+        raise HTTPException(
+            status_code=502,
+            detail="The official Government of India market data source is temporarily unreachable.",
+        ) from exc
 
 
 @app.get("/filters")
