@@ -45,3 +45,11 @@ jobs:
           node --check web/app.js
           node --check web/api/config.js
           node --check web/api/sync.js
+          node --check web/api/ask.js
+          node --check web/api/nonveg.js
+          node --check web/api/vegetable-market.js
+          node --check web/lib/nonveg.js
+          node --check web/lib/market-prices.js
+
+      - name: Test nationwide market and location-aware AI flows
+        run: node --test tests-js/market-prices.test.mjs tests-js/location-price-ask.test.mjs

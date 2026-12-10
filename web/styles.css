@@ -1076,3 +1076,28 @@ html[data-theme="dark"] .rate-item-photo-credit,html[data-theme="dark"] .veg-pho
 .veg-market-compare p{margin:5px 0 0;color:var(--muted);font-size:7px;line-height:1.45}
 .veg-market-compare.is-pending{border-style:dashed}
 .veg-market-compare.is-pending small{margin:0}
+
+
+/* Nationwide location selector */
+.veg-location-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;max-width:620px}
+.veg-location-controls label{display:grid;gap:5px;min-width:150px;color:var(--muted);font-size:9px;font-weight:800}
+.veg-location-controls label span{text-transform:uppercase;letter-spacing:.08em}
+.veg-location-controls select,.veg-location-controls input{width:100%;min-height:38px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:11px;font-weight:700}
+.veg-location-controls label:first-child{flex:0 0 180px}
+.veg-location-controls label:nth-child(2){flex:1 1 220px}
+.veg-location-controls small{flex:1 1 100%;color:var(--muted);font-size:8px;line-height:1.4}
+.live-price-ask-form{display:grid;grid-template-columns:minmax(160px,230px) minmax(180px,1fr) auto;align-items:center;gap:9px;margin:12px 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft)}
+.live-price-ask-form label{color:var(--forest);font-size:10px;font-weight:850}
+.live-price-ask-form input{width:100%;min-width:0;min-height:38px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:11px}
+.live-price-ask-form button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 15px;border:0;border-radius:9px;background:var(--forest);color:#fff;font:inherit;font-size:10px;font-weight:850;cursor:pointer}
+.live-price-ask-form button:hover{filter:brightness(1.08)}
+.veg-market-filter span{white-space:nowrap}
+.veg-location-picker .veg-location-pill{display:none}
+@media(max-width:640px){
+  .veg-location-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .veg-location-controls label:first-child,.veg-location-controls label:nth-child(2){min-width:0;width:100%}
+  .live-price-ask-form{grid-template-columns:1fr auto}
+  .live-price-ask-form label{grid-column:1/-1}
+  .live-price-ask-form input{grid-column:1;grid-row:2}
+  .live-price-ask-form button{grid-column:2;grid-row:2}
+}

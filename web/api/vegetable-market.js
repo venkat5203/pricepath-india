@@ -18,7 +18,7 @@ export default async function handler(request, response) {
       .replace(/https?:\/\/[^\s?]+\?[^\s]+/gi, "[request-url-redacted]")
       .slice(0, 240);
     console.error(
-      "PRICEPATH_VEGETABLE_MARKET_FEED_FAILURE",
+      "RATEORA_NATIONWIDE_MARKET_SNAPSHOT_LOAD_FAILURE",
       error?.name || "Error",
       message,
       error?.cause?.code || "",
@@ -26,9 +26,9 @@ export default async function handler(request, response) {
     return response.status(502).json({
       status: "unavailable",
       isAvailable: false,
-      geography: "Hyderabad area, Telangana, India",
+      geography: "India",
       items: [],
-      error: "The official Rythu Bazaar market feed could not be refreshed. No substitute or estimated price is being shown.",
+      error: "The published nationwide market snapshot could not be loaded. No substitute or estimated price is being shown.",
     });
   }
 }

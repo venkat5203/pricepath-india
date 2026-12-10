@@ -1,4 +1,4 @@
-﻿const POULTRY_HOME = "https://eggandchickenrates.in/";
+const POULTRY_HOME = "https://eggandchickenrates.in/";
 const POULTRY_METHOD = "https://eggandchickenrates.in/how-we-collect-rates/";
 const NFDB_DASHBOARD = "https://fmpisnfdb.in/prices/dashboard";
 const NFDB_TELANGANA_MARKETS = "https://fmpisnfdb.in/markets/listing/25";
@@ -16,6 +16,7 @@ function cleanText(value) {
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/<[^>]*>/g, " ")
     .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&#8377;|&#x20b9;|&rupee;/gi, "₹")
     .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
@@ -35,8 +36,9 @@ function extractClassBlock(html, className) {
 }
 
 function parseMoney(html) {
-  const match = String(html || "").match(/â‚¹\s*([\d,]+(?:\.\d{1,2})?)/);
-  return match ? Number(match[1].replace(/,/g, "")) : null;
+  const text = cleanText(html).replace(/,/g, " ");
+  const match = text.match(/(?:₹|Rs\.?|INR)?\s*([0-9]+(?:\.[0-9]{1,2})?)/i);
+  return match ? Number(match[1]) : null;
 }
 
 function parseChange(html, kind) {
@@ -255,6 +257,11 @@ function parseHoodVegetableRates(html) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(reportDate) || !Number.isFinite(Date.parse(modifiedAt))) {
     return null;
   }
+  const istToday = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const reportAgeDays = Math.floor(
+    (Date.parse(istToday + "T00:00:00Z") - Date.parse(reportDate + "T00:00:00Z")) / 86400000,
+  );
+  if (reportAgeDays < 0 || reportAgeDays > 3) return null;
 
   const captions = [...html.matchAll(/<caption\b[^>]*>([\s\S]*?)<\/caption>/gi)];
   const caption = captions.find((entry) =>
@@ -269,8 +276,9 @@ function parseHoodVegetableRates(html) {
   const table = html.slice(tableStart, tableEnd);
 
   const amount = (cell) => {
-    const match = cleanText(cell).match(/â‚¹?\s*([\d,]+(?:\.\d{1,2})?)/);
-    return match ? Number(match[1].replace(/,/g, "")) : null;
+    const text = cleanText(cell).replace(/,/g, " ");
+    const match = text.match(/(?:₹|Rs\.?|INR)?\s*([0-9]+(?:\.[0-9]{1,2})?)/i);
+    return match ? Number(match[1]) : null;
   };
   const items = [];
 
@@ -363,6 +371,39 @@ async function fetchHoodVegetableRates() {
   }
 }
 
+let cachedHoodVegetableRates = null;
+let cachedHoodVegetableRatesAt = 0;
+let pendingHoodVegetableRates = null;
+const HOOD_VEGETABLE_CACHE_MS = 5 * 60 * 1000;
+const HOOD_VEGETABLE_STALE_MS = 6 * 60 * 60 * 1000;
+
+export async function getHoodVegetableRates(options = {}) {
+  const now = Date.now();
+  if (!options.forceRefresh && cachedHoodVegetableRates
+      && now - cachedHoodVegetableRatesAt < HOOD_VEGETABLE_CACHE_MS) {
+    return cachedHoodVegetableRates;
+  }
+  if (!pendingHoodVegetableRates) {
+    pendingHoodVegetableRates = fetchHoodVegetableRates()
+      .then((data) => {
+        if (data?.items?.length) {
+          cachedHoodVegetableRates = data;
+          cachedHoodVegetableRatesAt = Date.now();
+          return data;
+        }
+        if (cachedHoodVegetableRates
+            && Date.now() - cachedHoodVegetableRatesAt < HOOD_VEGETABLE_STALE_MS) {
+          return { ...cachedHoodVegetableRates, status: "stale" };
+        }
+        return null;
+      })
+      .finally(() => {
+        pendingHoodVegetableRates = null;
+      });
+  }
+  return pendingHoodVegetableRates;
+}
+
 async function fetchHoodRates() {
   const results = await Promise.all(HOOD_PAGES.map(async (page) => {
     try {
@@ -387,7 +428,7 @@ async function load() {
   const [poultryResult, localShopRates, vegetableRates] = await Promise.all([
     fetchPoultry().then((value) => ({ value, error: null })).catch((error) => ({ value: null, error })),
     fetchHoodRates(),
-    fetchHoodVegetableRates(),
+    getHoodVegetableRates(),
   ]);
   const poultry = poultryResult.value;
   if (!poultry && !localShopRates.length && !vegetableRates?.items?.length) {
@@ -411,7 +452,7 @@ async function load() {
     localShopRates,
     localShopStatus: localShopRates.length === HOOD_PAGES.length ? "ok" : "partial",
     vegetableRates,
-    vegetableRateStatus: vegetableRates?.items?.length ? "ok" : "unavailable",
+    vegetableRateStatus: vegetableRates?.status === "stale" ? "stale" : vegetableRates?.items?.length ? "ok" : "unavailable",
     fish: {
       available: true,
       source: "National Fisheries Development Board Â· Fish Market Price Information System",

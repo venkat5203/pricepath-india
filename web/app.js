@@ -16,6 +16,9 @@ const state = {
   vegetableSearch: "",
   vegetableView: "shops",
   vegetableMarketFilter: "",
+  priceLocationState: "Telangana",
+  priceLocationDistrict: "Hyderabad",
+  assistantLocation: null,
   vegetableMarketData: null,
   vegetableMarketError: null,
   vegetableMarketLoading: true,
@@ -1276,9 +1279,10 @@ function vegetableImageMarkup(item) {
 function renderShopMarketComparison(item) {
   const shopKey = imageSlug(item.displayName || item.commodity);
   const all = state.vegetableMarketData?.items || [];
-  const candidates = all.filter((row) => imageSlug(row.displayName || row.commodity) === shopKey);
+  const candidates = all.filter((row) => row.state === "Telangana" && row.district === "Hyderabad"
+    && imageSlug(row.displayName || row.commodity) === shopKey);
   if (!candidates.length) {
-    return '<div class="veg-market-compare is-pending"><span>Rythu Bazaar comparison</span><small>No matching recent market report for this vegetable.</small></div>';
+    return '<div class="veg-market-compare is-pending"><span>Local market comparison</span><small>No matching recent market report for this vegetable.</small></div>';
   }
 
   const latestDate = candidates.reduce((latest, row) =>
@@ -1303,7 +1307,7 @@ function renderShopMarketComparison(item) {
     ? nonvegMoney(lowest, 2)
     : nonvegMoney(lowest, 2) + "–" + nonvegMoney(highest, 2);
   return '<div class="veg-market-compare">'
-    + '<div><span>Rythu Bazaar reference</span><b>' + range + ' / kg</b></div>'
+    + '<div><span>Local market reference</span><b>' + range + ' / kg</b></div>'
     + '<small>' + rows.length + ' market report' + (rows.length === 1 ? "" : "s")
     + ' · ' + escapeHtml(dateLabel(latestDate)) + '</small>'
     + '<p>' + escapeHtml(comparison) + '</p>'
@@ -1350,40 +1354,65 @@ function renderVegetableMarketCard(item, index) {
   state.assistantItems[askId] = {
     ...item,
     id: item.id,
-    sourceKind: "agmarknet-rbz",
+    sourceKind: "agmarknet-market",
     displayUnit: "kg",
     price: item.modalPricePerKg,
   };
   const variant = [item.variety, item.grade].filter(Boolean).join(" · ");
   return '<article class="vegetable-price-card market-report-card">'
     + '<div class="vegetable-photo-wrap">' + vegetableImageMarkup(item)
-    + '<span class="vegetable-photo-tag market-photo-tag">RYTHU BAZAAR</span></div>'
+    + '<span class="vegetable-photo-tag market-photo-tag">' + escapeHtml(item.marketType || "MARKET REPORT").toUpperCase() + '</span></div>'
     + '<div class="vegetable-card-body">'
     + '<div class="vegetable-card-title"><h3>' + escapeHtml(item.displayName || item.commodity) + '</h3><span>Modal rate</span></div>'
     + '<div class="vegetable-price-main"><strong>' + nonvegMoney(item.modalPricePerKg, 2) + '</strong><span>/ kg</span></div>'
-    + '<div class="market-price-kind">Government market report · converted from ₹/quintal</div>'
+    + '<div class="market-price-kind">Market modal rate · ₹/quintal converted to ₹/kg</div>'
     + '<div class="vegetable-range"><span>Min <b>' + nonvegMoney(item.minPricePerKg, 2) + '</b></span><span>Max <b>' + nonvegMoney(item.maxPricePerKg, 2) + '</b></span></div>'
-    + '<div class="market-card-location"><b>' + escapeHtml(item.market) + '</b><small>' + escapeHtml(item.district) + (variant ? ' · ' + escapeHtml(variant) : '') + '</small></div>'
+    + '<div class="market-card-location"><b>' + escapeHtml(item.market) + '</b><small>' + escapeHtml(item.district) + ', ' + escapeHtml(item.state) + (variant ? ' · ' + escapeHtml(variant) : '') + '</small></div>'
     + '<div class="vegetable-card-foot"><span>Report ' + escapeHtml(dateLabel(item.reportDate)) + '</span><a href="' + escapeHtml(item.sourceUrl) + '" target="_blank" rel="noreferrer">Official source ↗</a></div>'
-    + '<button type="button" class="rate-ask-button vegetable-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this rate</button>'
+    + '<button type="button" class="rate-ask-button vegetable-ask-button" data-ask-id="' + escapeHtml(askId) + '"><span aria-hidden="true">✦</span> Ask about this market price</button>'
     + '</div></article>';
+}
+
+function selectedLocationLabel() {
+  const district = String(state.priceLocationDistrict || "").trim();
+  return district ? district + ", " + state.priceLocationState : state.priceLocationState;
+}
+
+function matchesSelectedDistrict(value, selected) {
+  const query = String(selected || "").trim().toLocaleLowerCase("en-IN");
+  if (!query) return true;
+  const name = String(value || "").trim().toLocaleLowerCase("en-IN");
+  if (["bangalore", "bengaluru", "bengaluru urban"].includes(query)) {
+    return name === "bengaluru" || name === "bangalore" || name === "bengaluru urban";
+  }
+  if (["mysore", "mysuru"].includes(query)) return name === "mysuru" || name === "mysore";
+  return name === query;
+}
+
+function getSelectedMarketRows() {
+  const rows = state.vegetableMarketData?.items || [];
+  return rows.filter((item) =>
+    item.state === state.priceLocationState
+    && matchesSelectedDistrict(item.district, state.priceLocationDistrict)
+  );
 }
 
 function renderVegetableMarketRates() {
   const container = $("vegetableCards");
   if (!container) return;
   const dataset = state.vegetableMarketData;
-  const rows = dataset?.items || [];
+  const allRows = getSelectedMarketRows();
   const query = String(state.vegetableSearch || "").trim().toLocaleLowerCase("en-IN");
   const marketFilter = $("vegetableMarketFilter");
   const marketFilterWrap = marketFilter?.closest(".veg-market-filter");
   if (marketFilterWrap) marketFilterWrap.classList.toggle("is-visible", state.vegetableView === "market");
+
   if (marketFilter) {
-    const marketNames = [...new Set(rows.map((item) => item.market).filter(Boolean))]
+    const marketNames = [...new Set(allRows.map((item) => item.market).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, "en-IN"));
     const signature = marketNames.join("|");
     if (marketFilter.dataset.marketOptions !== signature) {
-      marketFilter.innerHTML = '<option value="">All Hyderabad-area markets</option>'
+      marketFilter.innerHTML = '<option value="">All markets in this location</option>'
         + marketNames.map((market) => '<option value="' + escapeHtml(market) + '">' + escapeHtml(market) + '</option>').join("");
       marketFilter.dataset.marketOptions = signature;
     }
@@ -1392,37 +1421,42 @@ function renderVegetableMarketRates() {
   }
 
   if (state.vegetableMarketLoading && !dataset) {
-    $("vegetableUpdated").textContent = "Checking the official daily market feed…";
-    container.innerHTML = '<div class="daily-loading">Checking the latest Government of India market report…</div>';
+    $("vegetableUpdated").textContent = "Loading the nationwide market snapshot…";
+    container.innerHTML = '<div class="daily-loading">Loading current market reports for India…</div>';
     return;
   }
-  if (!rows.length) {
-    $("vegetableUpdated").textContent = dataset?.updatedAt
-      ? "Feed updated " + (dataset.updatedTime || dateLabel(dataset.reportDate))
-      : "Official market report unavailable";
-    const message = state.vegetableMarketError
-      ? "The official Rythu Bazaar feed could not be refreshed. " + state.vegetableMarketError + " No substitute or estimated price is being shown."
-      : "No recent Hyderabad-area Rythu Bazaar market report is available in the current feed. We will not substitute a wholesale rate or estimate.";
-    container.innerHTML = '<div class="daily-empty">' + escapeHtml(message) + ' <a href="https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi" target="_blank" rel="noreferrer">Open the official dataset</a>.</div>';
+  if (!dataset || !allRows.length) {
+    $("vegetableUpdated").textContent = "No current market reports for " + selectedLocationLabel();
+    const districtText = state.priceLocationDistrict
+      ? "No recent vegetable market report was found for " + selectedLocationLabel() + "."
+      : "No recent vegetable market report was found in " + state.priceLocationState + ".";
+    container.innerHTML = '<div class="daily-empty">' + escapeHtml(districtText)
+      + ' RATEORA will not borrow a price from another city or show a national average as a local quote. '
+      + '<a href="https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi" target="_blank" rel="noreferrer">Open the official market dataset</a>.</div>';
     return;
   }
 
-  const filtered = rows.filter((item) => {
+  const latestDate = allRows.reduce((latest, item) =>
+    item.reportDate > latest ? item.reportDate : latest, "");
+  const filtered = allRows.filter((item) => {
     if (state.vegetableMarketFilter && item.market !== state.vegetableMarketFilter) return false;
     if (!query) return true;
     return [
-      item.displayName, item.commodity, item.market, item.district, item.variety,
+      item.displayName, item.commodity, item.market, item.district, item.state, item.variety,
     ].join(" ").toLocaleLowerCase("en-IN").includes(query);
   });
-  const freshness = state.vegetableMarketError || dataset.status === "stale"
-    ? "Last successful report" : "Feed updated";
-  $("vegetableUpdated").textContent = freshness + " " + (dataset.updatedTime || "today")
-    + " · Report " + dateLabel(dataset.reportDate)
-    + " · " + filtered.length + " of " + rows.length + " rates"
-    + (state.vegetableMarketError ? " · Refresh unavailable" : "");
+
+  const stale = dataset.status === "stale";
+  $("vegetableUpdated").textContent = (stale ? "Last published snapshot" : "Source snapshot")
+    + " " + (dataset.updatedTime || dateLabel(dataset.updatedAt))
+    + " · " + selectedLocationLabel()
+    + " · Report " + dateLabel(latestDate)
+    + " · " + filtered.length + " of " + allRows.length + " market quotes"
+    + (stale ? " · Snapshot is old" : "");
   container.innerHTML = filtered.length
     ? filtered.map(renderVegetableMarketCard).join("")
-    : '<div class="daily-empty">No Rythu Bazaar item matches "' + escapeHtml(query) + '". Try onion, tomato or beans.</div>';
+    : '<div class="daily-empty">No current market quote matches "' + escapeHtml(query) + '" in '
+      + escapeHtml(selectedLocationLabel()) + '.</div>';
 }
 
 function renderVegetableRates() {
@@ -1430,6 +1464,10 @@ function renderVegetableRates() {
   if (!container) return;
   const shopsTab = $("vegetableShopsTab");
   const marketTab = $("vegetableMarketTab");
+  const localRetailAvailable = state.priceLocationState === "Telangana"
+    && String(state.priceLocationDistrict || "").trim().toLowerCase() === "hyderabad";
+  if (shopsTab) shopsTab.hidden = !localRetailAvailable;
+  if (!localRetailAvailable && state.vegetableView === "shops") state.vegetableView = "market";
   if (shopsTab) {
     shopsTab.classList.toggle("active", state.vegetableView === "shops");
     shopsTab.setAttribute("aria-pressed", state.vegetableView === "shops" ? "true" : "false");
@@ -1440,7 +1478,7 @@ function renderVegetableRates() {
   }
   const marketCount = $("vegetableMarketCount");
   if (marketCount) {
-    const count = state.vegetableMarketData?.items?.length || 0;
+    const count = getSelectedMarketRows().length;
     marketCount.textContent = count ? "(" + count + ")" : "";
   }
 
@@ -1473,6 +1511,96 @@ function renderVegetableRates() {
     : '<div class="daily-empty">No vegetable matches "' + escapeHtml(query) + '". Try onion, tomato or beans.</div>';
 }
 
+function renderPriceLocationControls(dataset = state.vegetableMarketData) {
+  const stateSelect = $("priceLocationState");
+  const districtInput = $("priceLocationDistrict");
+  const districtList = $("priceLocationDistrictOptions");
+  const summary = $("priceLocationSummary");
+  if (!stateSelect || !districtInput || !districtList) return;
+
+  const availableStates = dataset?.locations?.states || [];
+  const stateOptions = [...new Set([
+    ...availableStates,
+    "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa",
+    "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala",
+    "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland",
+    "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
+    "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands",
+    "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi",
+    "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry",
+  ])].sort((a, b) => a.localeCompare(b, "en-IN"));
+
+  const signature = stateOptions.join("|");
+  if (stateSelect.dataset.stateOptions !== signature) {
+    stateSelect.innerHTML = stateOptions.map((name) =>
+      '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>'
+    ).join("");
+    stateSelect.dataset.stateOptions = signature;
+  }
+  if (!stateOptions.includes(state.priceLocationState)) state.priceLocationState = "Telangana";
+  stateSelect.value = state.priceLocationState;
+
+  const districts = dataset?.locations?.districtsByState?.[state.priceLocationState] || [];
+  districtList.innerHTML = districts.map((name) =>
+    '<option value="' + escapeHtml(name) + '"></option>'
+  ).join("");
+  districtInput.value = state.priceLocationDistrict || "";
+  districtInput.placeholder = districts.length
+    ? "Choose or type a city / district"
+    : "Type a city or district";
+  if (summary) {
+    const local = state.priceLocationState === "Telangana"
+      && String(state.priceLocationDistrict || "").trim().toLowerCase() === "hyderabad";
+    const districtMessage = state.priceLocationDistrict
+      ? state.priceLocationDistrict + ", " + state.priceLocationState
+      : "all reported districts in " + state.priceLocationState;
+    const localMessage = local
+      ? "Hyderabad shop listings are also available."
+      : "Showing only market reports published for this location.";
+    summary.textContent = "Selected location · " + districtMessage + ". " + localMessage;
+  }
+}
+
+function savePriceLocation() {
+  try {
+    localStorage.setItem("rateora_price_location_v1", JSON.stringify({
+      state: state.priceLocationState,
+      district: state.priceLocationDistrict,
+    }));
+  } catch (_error) {}
+}
+
+function initPriceLocationSelector() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("rateora_price_location_v1") || "null");
+    if (saved && typeof saved === "object") {
+      if (typeof saved.state === "string" && saved.state.trim()) state.priceLocationState = saved.state;
+      if (typeof saved.district === "string") state.priceLocationDistrict = saved.district;
+    }
+  } catch (_error) {}
+
+  const stateSelect = $("priceLocationState");
+  const districtInput = $("priceLocationDistrict");
+  stateSelect.addEventListener("change", () => {
+    state.priceLocationState = stateSelect.value;
+    state.priceLocationDistrict = "";
+    state.vegetableMarketFilter = "";
+    state.vegetableView = "market";
+    savePriceLocation();
+    renderPriceLocationControls();
+    renderVegetableRates();
+  });
+  districtInput.addEventListener("input", () => {
+    state.priceLocationDistrict = districtInput.value.trim();
+    state.vegetableMarketFilter = "";
+    const hasHyderabadShopFeed = state.priceLocationState === "Telangana"
+      && state.priceLocationDistrict.toLowerCase() === "hyderabad";
+    state.vegetableView = hasHyderabadShopFeed ? "shops" : "market";
+    savePriceLocation();
+    renderVegetableRates();
+  });
+}
+
 async function loadVegetableMarketRates(forceRefresh = false) {
   const previousGoodData = state.vegetableMarketData;
   state.vegetableMarketLoading = true;
@@ -1483,6 +1611,7 @@ async function loadVegetableMarketRates(forceRefresh = false) {
     if (!response.ok) throw new Error(data?.error || "The official market report is temporarily unavailable.");
     state.vegetableMarketData = data;
     state.vegetableMarketError = null;
+    renderPriceLocationControls(data);
   } catch (error) {
     state.vegetableMarketError = error?.message || "The official market report is unavailable.";
     state.vegetableMarketData = previousGoodData
@@ -1501,21 +1630,25 @@ async function refreshVegetablePrices() {
   const previousMarkup = button.innerHTML;
   button.disabled = true;
   button.classList.add("is-refreshing");
-  button.innerHTML = '<span aria-hidden="true">↻</span> Checking sources…';
-  $("vegetableUpdated").textContent = "Requesting the latest available shop and market reports…";
+  button.innerHTML = '<span aria-hidden="true">↻</span> Checking snapshot…';
+  $("vegetableUpdated").textContent = "Loading the latest published market snapshot…";
 
-  const shopRequest = (async () => {
-    const response = await fetch("/api/nonveg?refresh=1", { cache: "no-store" });
-    const data = await response.json();
-    if (!response.ok || data?.status !== "ok") {
-      throw new Error(data?.message || "The local shop publisher did not return a fresh report.");
-    }
-    state.nonvegData = data;
-    renderHoodRates();
-    renderVegetableRates();
-    renderNonvegRates();
-    return data;
-  })();
+  const localRetailAvailable = state.priceLocationState === "Telangana"
+    && String(state.priceLocationDistrict || "").trim().toLowerCase() === "hyderabad";
+  const shopRequest = localRetailAvailable
+    ? (async () => {
+        const response = await fetch("/api/nonveg?refresh=1", { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok || data?.status !== "ok") {
+          throw new Error(data?.message || "The Hyderabad local-shop publisher did not return a fresh report.");
+        }
+        state.nonvegData = data;
+        renderHoodRates();
+        renderVegetableRates();
+        renderNonvegRates();
+        return data;
+      })()
+    : Promise.resolve(null);
 
   const marketRequest = loadVegetableMarketRates(true);
   const results = await Promise.allSettled([shopRequest, marketRequest]);
@@ -1675,16 +1808,41 @@ function addAssistantMessage(role, content, sources = []) {
   return node;
 }
 
+function openLocationPriceAssistant() {
+  state.assistantItem = null;
+  state.assistantLocation = {
+    state: state.priceLocationState,
+    district: state.priceLocationDistrict || "",
+  };
+  state.assistantHistory = [];
+  state.assistantBusy = false;
+  $("priceAiTitle").textContent = "Ask about a live food price";
+  $("priceAiContext").innerHTML = '<div class="ai-context-name"><b>Selected market location</b><span>'
+    + escapeHtml(selectedLocationLabel()) + '</span></div>'
+    + '<div class="ai-context-meta"><span>Daily market snapshot · report dates shown in the answer</span>'
+    + '<span>The AI uses only matching location reports.</span></div>';
+  $("priceAiMessages").replaceChildren();
+  addAssistantMessage("assistant", "Ask for a food price in " + selectedLocationLabel()
+    + ". For example: “What is the tomato market price today?” I’ll use the newest matching market reports and tell you when a local report is unavailable.");
+  $("priceAiStatus").textContent = state.aiAuthReady
+    ? "Location-aware market search · Gemini explanation when available"
+    : "Location-aware market search · evidence-based answer";
+  $("priceAiInput").value = "";
+  if (!$("priceAiDialog").open) $("priceAiDialog").showModal();
+  window.setTimeout(() => $("priceAiInput").focus(), 80);
+}
+
 function openPriceAssistant(item) {
   if (!item) return;
   state.assistantItem = item;
+  state.assistantLocation = null;
   state.assistantHistory = [];
   state.assistantBusy = false;
   const dialog = $("priceAiDialog");
   const isPoultry = item.sourceKind === "poultry";
   const isHood = item.sourceKind === "hood";
   const isHoodVegetable = item.sourceKind === "hood-vegetable";
-  const isAgmarknetMarket = item.sourceKind === "agmarknet-rbz";
+  const isAgmarknetMarket = ["agmarknet-rbz", "agmarknet-market"].includes(item.sourceKind);
   const isLocalShop = isHood || isHoodVegetable;
   const isExternalPrice = isPoultry || isLocalShop || isAgmarknetMarket;
   const price = isPoultry ? item.price : isHood ? item.typical : isHoodVegetable ? item.typical : isAgmarknetMarket ? item.modalPricePerKg : item.latest_price;
@@ -1707,7 +1865,7 @@ function openPriceAssistant(item) {
 
 async function sendPriceQuestion(question) {
   const textValue = String(question || "").trim();
-  if (!textValue || !state.assistantItem || state.assistantBusy) return;
+  if (!textValue || (!state.assistantItem && !state.assistantLocation) || state.assistantBusy) return;
   state.assistantBusy = true;
   $("priceAiSend").disabled = true;
   $("priceAiInput").disabled = true;
@@ -1722,6 +1880,10 @@ async function sendPriceQuestion(question) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         item: state.assistantItem,
+        location: state.assistantLocation || {
+          state: state.priceLocationState,
+          district: state.priceLocationDistrict || "",
+        },
         question: textValue,
         history: state.assistantHistory.slice(0, -1).slice(-6),
       }),
@@ -1895,6 +2057,14 @@ function initTheme() {
 }
 
 $("refreshVegetablePrices").addEventListener("click", refreshVegetablePrices);
+$("livePriceAskForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const question = $("livePriceQuestion").value.trim();
+  if (!question) return;
+  $("livePriceQuestion").value = "";
+  openLocationPriceAssistant();
+  sendPriceQuestion(question);
+});
 
 $("vegetableMarketFilter").addEventListener("change", (event) => {
   state.vegetableMarketFilter = event.target.value || "";
@@ -1921,6 +2091,7 @@ $("nonvegCity").addEventListener("change", (event) => {
 });
 
 initTheme();
+initPriceLocationSelector();
 initPriceAssistant();
 initHouseholdBasket();
 loadNonvegRates();

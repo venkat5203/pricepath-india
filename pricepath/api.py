@@ -55,7 +55,7 @@ class BasketRequest(BaseModel):
 
 
 class ExternalExplainRequest(BaseModel):
-    source_kind: Literal["poultry", "hood", "hood-vegetable", "agmarknet-rbz"]
+    source_kind: Literal["poultry", "hood", "hood-vegetable", "agmarknet-rbz", "agmarknet-market"]
     commodity: str = Field(min_length=1, max_length=100)
     geography: str = Field(min_length=1, max_length=120)
     latest_price: float = Field(gt=0, le=1000000)
@@ -638,12 +638,12 @@ def analytics_explain_external(
         "geography": payload.geography.strip(),
         "base_unit": payload.base_unit.strip(),
         "price_type": (
-            "rythu_bazaar_market_report" if payload.source_kind == "agmarknet-rbz"
+            "reported_market_modal" if payload.source_kind in {"agmarknet-rbz", "agmarknet-market"}
             else "retail_shop_snapshot" if payload.source_kind in {"hood", "hood-vegetable"}
             else "trade_reference"
         ),
         "market_level": (
-            "rythu_bazaar_report" if payload.source_kind == "agmarknet-rbz"
+            "reported_market" if payload.source_kind in {"agmarknet-rbz", "agmarknet-market"}
             else "local_retail_snapshot" if payload.source_kind in {"hood", "hood-vegetable"}
             else "poultry_trade_reference"
         ),

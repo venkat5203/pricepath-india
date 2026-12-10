@@ -83,43 +83,59 @@
     <section id="vegetableConsumerPrices" class="vegetable-consumer-section" aria-labelledby="vegetable-consumer-title">
       <div class="vegetable-consumer-head">
         <div>
-          <span class="eyebrow">WHAT YOU PAY AT LOCAL SHOPS</span>
-          <h2 id="vegetable-consumer-title">Vegetables for everyday shopping</h2>
-          <p>Compare current local shop listings with a separate government-reported Rythu Bazaar market rate.</p>
+          <span class="eyebrow">LOCATION-SPECIFIC FOOD PRICES</span>
+          <h2 id="vegetable-consumer-title">Vegetable prices near you</h2>
+          <p>Choose your state and city to see the latest market prices reported for that location.</p>
         </div>
-        <span class="veg-location-pill">Hyderabad area · ₹/kg</span>
+        <div class="veg-location-controls" aria-label="Choose your price location">
+          <label for="priceLocationState"><span>State / UT</span>
+            <select id="priceLocationState" aria-label="Select state or union territory">
+              <option value="Telangana" selected>Telangana</option>
+            </select>
+          </label>
+          <label for="priceLocationDistrict"><span>City / district</span>
+            <input id="priceLocationDistrict" type="text" list="priceLocationDistrictOptions" value="Hyderabad" placeholder="Choose or type a city" autocomplete="address-level2">
+            <datalist id="priceLocationDistrictOptions"></datalist>
+          </label>
+          <small id="priceLocationSummary">Default location · Hyderabad, Telangana</small>
+        </div>
       </div>
+      <form id="livePriceAskForm" class="live-price-ask-form">
+        <label for="livePriceQuestion"><span aria-hidden="true">✦</span> Ask AI for a local food price</label>
+        <input id="livePriceQuestion" type="search" placeholder="e.g. What is today's tomato price?" maxlength="180" autocomplete="off" required>
+        <button type="submit">Ask AI <span aria-hidden="true">↗</span></button>
+      </form>
       <div class="veg-toolbar">
         <label class="veg-search" for="vegetableSearch">
           <span aria-hidden="true">⌕</span>
           <input id="vegetableSearch" type="search" placeholder="Find tomato, onion, beans…" autocomplete="off">
         </label>
         <label class="veg-market-filter" for="vegetableMarketFilter">
-          <span>Rythu Bazaar</span>
-          <select id="vegetableMarketFilter" aria-label="Filter by Rythu Bazaar">
-            <option value="">All Hyderabad-area markets</option>
+          <span>Market</span>
+          <select id="vegetableMarketFilter" aria-label="Filter by market">
+            <option value="">All markets in this location</option>
           </select>
         </label>
-        <button id="refreshVegetablePrices" class="veg-refresh-button" type="button"><span aria-hidden="true">↻</span> Refresh prices</button>
-        <span id="vegetableUpdated" class="nonveg-updated">Loading live shop prices…</span>
+        <button id="refreshVegetablePrices" class="veg-refresh-button" type="button"><span aria-hidden="true">↻</span> Check latest data</button>
+        <span id="vegetableUpdated" class="nonveg-updated">Loading the latest published market snapshot…</span>
       </div>
       <div class="veg-source-tabs" role="group" aria-label="Choose the vegetable price source">
         <button id="vegetableShopsTab" type="button" class="veg-source-tab active" aria-pressed="true">Local shop prices</button>
-        <button id="vegetableMarketTab" type="button" class="veg-source-tab" aria-pressed="false">Rythu Bazaar reports <span id="vegetableMarketCount"></span></button>
+        <button id="vegetableMarketTab" type="button" class="veg-source-tab" aria-pressed="false">Market reports <span id="vegetableMarketCount"></span></button>
       </div>
       <div id="vegetableCards" class="vegetable-price-grid" aria-live="polite">
-        <div class="daily-loading">Loading dated Hyderabad shop prices…</div>
+        <div class="daily-loading">Loading location-specific market prices…</div>
       </div>
       <div class="vegetable-market-note">
         <div class="veg-market-icon" aria-hidden="true">◉</div>
         <div>
           <span class="eyebrow">HOW TO READ THESE TWO PRICES</span>
-          <h3>Shop listings and market reports are different</h3>
-          <p>Local shop prices are retailer-listed selling prices. Rythu Bazaar cards use the Government of India AGMARKNET market report: its modal, minimum and maximum prices are reported per quintal and converted to ₹/kg. A market report is a reference, not a guarantee of the exact price at every stall.</p>
+          <h3>A market report is not the same as a shop bill</h3>
+          <p>Market cards use the Government of India AGMARKNET daily report for the selected district. Modal, minimum and maximum values are reported per quintal and converted to ₹/kg. These are market rates, not a guarantee of what every retail shop will charge. Hyderabad retailer listings are shown separately when available.</p>
           <a href="https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi" target="_blank" rel="noreferrer">Open the official daily market dataset ↗</a>
         </div>
       </div>
-      <p class="veg-footnote">Every card shows its own market, source and report date. If a recent report is missing, PRICEPATH shows no price rather than filling the gap with a wholesale rate or estimate.</p>
+      <p class="veg-footnote">Every card shows its market, district, source and report date. The public snapshot refreshes several times during market reporting hours when the publisher provides new records. The button re-checks the latest published snapshot; it does not create a live stall quote. If a location has no current report, RATEORA will not substitute another city’s price.</p>
     </section>
 
     <section id="nonvegSection" class="nonveg-section" aria-labelledby="nonveg-title">
