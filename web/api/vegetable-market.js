@@ -1,4 +1,4 @@
-import { getVegetableMarketRates } from "../lib/market-prices.js";
+import { canonicalState, getVegetableMarketRates } from "../lib/market-prices.js";
 
 export default async function handler(request, response) {
   response.setHeader("X-Content-Type-Options", "nosniff");
@@ -11,7 +11,9 @@ export default async function handler(request, response) {
 
   try {
     const data = await getVegetableMarketRates({ forceRefresh });
-    return response.status(200).json(data);
+    const selectedState = canonicalState(String(request.query?.state || "").slice(0, 100));
+    const scoped = selectedState ? { ...data, selectedState, items: data.items.filter(item => item.state === selectedState) } : data;
+    return response.status(200).json(scoped);
   } catch (error) {
     const message = String(error?.message || "Unknown failure")
       .replace(/api-key=[^&\s]+/gi, "api-key=[redacted]")

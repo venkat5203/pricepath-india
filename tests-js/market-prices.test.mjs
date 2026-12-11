@@ -111,3 +111,22 @@ test("published nationwide snapshot contains exact Hyderabad and Bengaluru city 
   assert.ok(hyderabadTomato.every((item) => item.state === "Telangana" && item.district === "Hyderabad"));
   assert.ok(bengaluruOnion.every((item) => item.state === "Karnataka" && item.district === "Bengaluru"));
 });
+
+import marketHandler from "../web/api/vegetable-market.js";
+test("market API scopes payload by state while retaining national location catalog", async () => {
+  async function request(state) {
+    let body;
+    const response = { setHeader() {}, status(code) { assert.equal(code, 200); return this; }, json(value) { body = value; } };
+    await marketHandler({ method: "GET", query: { state } }, response);
+    return body;
+  }
+  const full = await request("");
+  const local = await request("Telangana");
+  assert.equal(local.selectedState, "Telangana");
+  assert.deepEqual(local.items, full.items.filter(row => row.state === "Telangana"));
+  assert.deepEqual(local.locations, full.locations);
+  assert.equal(local.sourceRecordCount, full.sourceRecordCount);
+  assert.ok(JSON.stringify(local).length < JSON.stringify(full).length);
+  const missing = await request("Unknown state");
+  assert.equal(missing.items.length, 0);
+});

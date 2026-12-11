@@ -1675,7 +1675,7 @@ function initPriceLocationSelector() {
     state.vegetableView = "market";
     savePriceLocation();
     renderPriceLocationControls();
-    renderVegetableRates();
+    loadVegetableMarketRates();
   });
   districtInput.addEventListener("input", () => {
     state.priceLocationDistrict = districtInput.value.trim();
@@ -1688,25 +1688,35 @@ function initPriceLocationSelector() {
   });
 }
 
+let marketRequestSequence = 0;
 async function loadVegetableMarketRates(forceRefresh = false) {
-  const previousGoodData = state.vegetableMarketData;
+  const sequence = ++marketRequestSequence;
+  const selectedState = state.priceLocationState;
+  const previousGoodData = state.vegetableMarketData?.selectedState === selectedState ? state.vegetableMarketData : null;
+  if (!previousGoodData) state.vegetableMarketData = null;
   state.vegetableMarketLoading = true;
   renderVegetableRates();
   try {
-    const response = await fetch("/api/vegetable-market" + (forceRefresh ? "?refresh=1" : ""), { cache: "no-store" });
+    const params = new URLSearchParams({ state: selectedState });
+    if (forceRefresh) params.set("refresh", "1");
+    const response = await fetch("/api/vegetable-market?" + params, { cache: "no-store" });
     const data = await response.json();
     if (!response.ok) throw new Error(data?.error || "The official market report is temporarily unavailable.");
+    if (sequence !== marketRequestSequence) return;
     state.vegetableMarketData = data;
     state.vegetableMarketError = null;
     renderPriceLocationControls(data);
   } catch (error) {
+    if (sequence !== marketRequestSequence) return;
     state.vegetableMarketError = error?.message || "The official market report is unavailable.";
     state.vegetableMarketData = previousGoodData
       ? { ...previousGoodData, status: "stale" }
       : null;
   } finally {
-    state.vegetableMarketLoading = false;
-    renderVegetableRates();
+    if (sequence === marketRequestSequence) {
+      state.vegetableMarketLoading = false;
+      renderVegetableRates();
+    }
   }
 }
 
