@@ -717,15 +717,18 @@ async function refreshWeeklyBriefing() {
   if (briefingRefreshInProgress) return;
   briefingRefreshInProgress = true;
   try {
-    const health = await request("/health");
+    const healthPromise = request("/health").catch(() => null);
     let briefing;
     try { briefing = await request("/analytics/weekly-briefing?window_days=7"); }
     catch (briefingError) { briefing = await buildClientBriefingFallback(); }
     state.briefing = briefing;
     renderDailyRates();
-    state.dailyHistory = await request("/prices?source=observed&limit=20000").catch(() => []);
-    renderDailyRates();
     refreshHouseholdBasketCatalog();
+    request("/prices?source=observed&geography=India&limit=5000", {signal: AbortSignal.timeout(30000)}).then(rows => {
+      state.dailyHistory = rows || [];
+      renderDailyRates();
+    }).catch(() => {});
+    const health = await healthPromise;
     lastBriefingLoadAt = Date.now();
     $("briefNotice").hidden = true;
     $("briefNotice").textContent = "";
