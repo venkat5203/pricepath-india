@@ -856,3 +856,8 @@ def source_runs(limit: int = 50) -> list[dict[str, Any]]:
 @app.get("/quality/issues")
 def quality_issues(limit: int = 100) -> list[dict[str, Any]]:
     return fetch_all("SELECT * FROM data_quality_issues ORDER BY id DESC LIMIT ?", (min(max(limit, 1), 500),))
+
+@app.get("/analytics/smart-deals")
+def analytics_smart_deals():
+    from pricepath.services.deals import smart_deals
+    return smart_deals()

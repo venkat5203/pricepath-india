@@ -1,8 +1,12 @@
+import { mock } from "node:test";
+import fixture from "./fixtures/market-snapshot.json" with { type: "json" };
+mock.module(new URL("../web/data/market_prices_latest.json", import.meta.url).href, { defaultExport: fixture });
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T12:00:00+05:30") });
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import handler from "../web/api/ask.js";
-import { getFoodMarketRecords } from "../web/lib/market-prices.js";
+const { default: handler } = await import("../web/api/ask.js");
+const { getFoodMarketRecords } = await import("../web/lib/market-prices.js");
 
 const OGD_RESOURCE = "https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi";
 

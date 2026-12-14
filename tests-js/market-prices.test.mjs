@@ -1,12 +1,16 @@
+import { mock } from "node:test";
+import fixture from "./fixtures/market-snapshot.json" with { type: "json" };
+mock.module(new URL("../web/data/market_prices_latest.json", import.meta.url).href, { defaultExport: fixture });
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T12:00:00+05:30") });
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
+const {
   normalizeMarketRecords,
   parseArrivalDate,
   canonicalState,
   INDIA_STATES_AND_UTS,
   getFoodMarketRecords,
-} from "../web/lib/market-prices.js";
+} = await import("../web/lib/market-prices.js");
 
 const now = new Date("2026-12-10T12:00:00+05:30");
 
@@ -112,7 +116,7 @@ test("published nationwide snapshot contains exact Hyderabad and Bengaluru city 
   assert.ok(bengaluruOnion.every((item) => item.state === "Karnataka" && item.district === "Bengaluru"));
 });
 
-import marketHandler from "../web/api/vegetable-market.js";
+const { default: marketHandler } = await import("../web/api/vegetable-market.js");
 test("market API scopes payload by state while retaining national location catalog", async () => {
   async function request(state) {
     let body;

@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "RATEORA - Everyday food-price intelligence",
-  "short_name": "RATEORA",
+  "name": "Daily Basket - Everyday food-price intelligence",
+  "short_name": "Daily Basket",
   "description": "Daily food prices, clearly.",
   "start_url": "/",
   "display": "standalone",
