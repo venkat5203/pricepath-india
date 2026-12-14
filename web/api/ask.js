@@ -107,7 +107,7 @@ export default async function handler(request, response) {
     const base = String(process.env.PRICEPATH_API_BASE_URL || "").replace(/\/$/, "");
     try {
       const q = new URLSearchParams({source:"observed",commodity:item.commodity,geography:item.geography,price_type:item.price_type,limit:"500"});
-      const upstream = await fetch(base+"/prices?"+q, {signal:AbortSignal.timeout(8000)});
+      const upstream = await fetch(base+"/prices?"+q, {signal:AbortSignal.timeout(20000)});
       if (upstream.ok) {
         const result = historicalAnswer(await upstream.json(),item,/\b(year|1y)\b/i.test(question)?365:/\b(90|3 months)\b/i.test(question)?90:/\b(week|7 days)\b/i.test(question)?7:30);
         if(result) return response.status(200).json({...result,mode:"historical_analysis",aiAvailable:false,sources:[sourceFor(item.source)]});

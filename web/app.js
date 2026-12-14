@@ -2018,7 +2018,16 @@ async function sendPriceQuestion(question) {
   pending.classList.add("is-pending");
   $("priceAiStatus").textContent = "Checking source evidence";
   try {
-    const response = await fetch("/api/ask", {
+    let localResult = null;
+    if (state.assistantItem?.sourceKind === "produce" && state.dailyHistory?.length) {
+      const {movementIntent, historicalAnswer} = await import("/lib/history-answer.js?v=2");
+      if (movementIntent(textValue)) {
+        const days = /\b(year|1y)\b/i.test(textValue)?365:/\b(90|3 months)\b/i.test(textValue)?90:/\b(week|7 days)\b/i.test(textValue)?7:30;
+        const history = historicalAnswer(state.dailyHistory,state.assistantItem,days);
+        if (history) localResult = {...history,mode:"historical_analysis",aiAvailable:false,sources:[{label:state.assistantItem.source,url:"https://consumeraffairs.gov.in/pages/price-monitoring-division"}]};
+      }
+    }
+    const response = localResult ? null : await fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -2031,8 +2040,8 @@ async function sendPriceQuestion(question) {
         history: state.assistantHistory.slice(0, -1).slice(-6),
       }),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result?.error || "The explanation could not be loaded.");
+    const result = localResult || await response.json();
+    if (response && !response.ok) throw new Error(result?.error || "The explanation could not be loaded.");
     pending.remove();
     const answer = result.answer || result.explanation || "The available reports do not provide enough evidence to answer that yet.";
     const verificationRequired = result.gatewayError === "customer_verification_required";
