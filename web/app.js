@@ -2045,7 +2045,20 @@ async function sendPriceQuestion(question) {
       ]);
       $("priceAiStatus").textContent = "AI paused - Vercel account verification needed";
     } else {
-      addAssistantMessage("assistant", answer, result.sources || []);
+      const message = addAssistantMessage("assistant", answer, result.sources || []);
+      if (result.chart?.points?.length > 1) {
+        const points = result.chart.points;
+        const values = points.map(p=>Number(p.price));
+        const lo=Math.min(...values), hi=Math.max(...values), span=hi-lo||1;
+        const start=Date.parse(points[0].date), duration=Date.parse(points.at(-1).date)-start||1;
+        const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+        svg.setAttribute("viewBox","0 0 320 140"); svg.setAttribute("width","100%"); svg.setAttribute("role","img"); svg.setAttribute("aria-label","Historical reported prices");
+        const line=document.createElementNS(svg.namespaceURI,"polyline");
+        line.setAttribute("points",points.map((p,i)=>`${12+296*(Date.parse(p.date)-start)/duration},${120-100*(values[i]-lo)/span}`).join(" "));
+        line.setAttribute("fill","none"); line.setAttribute("stroke","currentColor"); line.setAttribute("stroke-width","2"); svg.append(line);
+        const caption=document.createElement("small"); caption.textContent=`${points[0].date} to ${points.at(-1).date} | Rs ${lo} to ${hi}/${result.chart.unit} | ${points.length} reported dates`;
+        message.append(svg,caption);
+      }
       $("priceAiStatus").textContent = result.aiAvailable
         ? "AI explanation · " + String(result.model || "connected model")
         : "Evidence-based fallback · " + String(result.mode || "AI unavailable").replaceAll("_", " ");

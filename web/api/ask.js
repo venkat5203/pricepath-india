@@ -1,3 +1,4 @@
+import { movementIntent, historicalAnswer } from "../lib/history-answer.js";
 import { getNonvegData, getHoodVegetableRates } from "../lib/nonveg.js";
 import { getFoodMarketRecords, canonicalState } from "../lib/market-prices.js";
 
@@ -102,6 +103,18 @@ export default async function handler(request, response) {
     return response.status(429).json({ error: "Please wait a moment before asking another question." });
   }
 
+  if (movementIntent(question) && item.sourceKind === "produce" && item.commodity && item.geography && item.source && item.price_type && item.base_unit) {
+    const base = String(process.env.PRICEPATH_API_BASE_URL || "").replace(/\/$/, "");
+    try {
+      const q = new URLSearchParams({source:"observed",commodity:item.commodity,geography:item.geography,price_type:item.price_type,limit:"500"});
+      const upstream = await fetch(base+"/prices?"+q, {signal:AbortSignal.timeout(8000)});
+      if (upstream.ok) {
+        const result = historicalAnswer(await upstream.json(),item,/\b(year|1y)\b/i.test(question)?365:/\b(90|3 months)\b/i.test(question)?90:/\b(week|7 days)\b/i.test(question)?7:30);
+        if(result) return response.status(200).json({...result,mode:"historical_analysis",aiAvailable:false,sources:[sourceFor(item.source)]});
+      }
+    } catch (_) {}
+    return response.status(200).json({mode:"history_unavailable",aiAvailable:false,answer:"There are not enough accessible comparable dated observations to establish this price movement. No trend has been invented.",sources:[sourceFor(item.source)]});
+  }
   let evidence = null;
   let sources = [];
   let fallback = "";
@@ -145,6 +158,9 @@ export default async function handler(request, response) {
         answer: "I could not identify the food item in that question. Please name an item such as tomato, onion, potato, rice or wheat. I will check it for " + (selectedDistrict ? selectedDistrict + ", " : "") + selectedState + "." });
     }
     commodity = askedCommodity;
+    if (movementIntent(question)) {
+      return response.status(200).json({mode:"history_unavailable",aiAvailable:false,answer:"Comparable local retail history for "+askedCommodity+" in "+(selectedDistrict || selectedState)+" is not available in the current snapshot. A current price alone cannot establish a change. Choose a national retail history card to view its separate historical chart."});
+    }
 
     // Hyderabad has a separate retailer-listed feed. Prefer it when its report is fresh;
     // otherwise use the same-district AGMARKNET market observations below.
