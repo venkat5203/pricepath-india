@@ -36,6 +36,18 @@ def main() -> None:
     research.add_argument("--start-month")
     research.add_argument("--end-month")
     research.add_argument("--output", default="./exports/research_case.json")
+    robust = sub.add_parser("research-robustness", help="Run predeclared sensitivity, fixed break and walk-forward checks")
+    robust.add_argument("--commodity", required=True)
+    robust.add_argument("--geography", required=True)
+    robust.add_argument("--start-month", required=True)
+    robust.add_argument("--end-month", required=True)
+    robust.add_argument("--break-month")
+    robust.add_argument("--output", default="./exports/research_robustness.json")
+    weather = sub.add_parser("weather-context", help="Export monthly public NASA POWER context")
+    weather.add_argument("--location", default="Hyderabad", choices=["Hyderabad"])
+    weather.add_argument("--start-year", type=int, required=True)
+    weather.add_argument("--end-year", type=int, required=True)
+    weather.add_argument("--output", default="./exports/weather_context.json")
     simulate = sub.add_parser("simulate", help="Continuously emit labelled synthetic price events")
     simulate.add_argument("--interval", type=int, default=settings.simulator_interval_seconds)
     simulate.add_argument("--once", action="store_true")
@@ -72,6 +84,29 @@ def main() -> None:
         print(f"Research results: {target}; model={result['nardl']['status']}; recovery={result['recovery']['status']}")
         if result["nardl"]["status"] != "nardl_result":
             raise SystemExit(1)
+    elif args.command == "research-robustness":
+        from pricepath.services.robustness import research_robustness
+        result = research_robustness(args.commodity, args.geography, args.start_month, args.end_month, args.break_month)
+        target = Path(args.output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
+        print(f"Robustness results: {target}; status={result['status']}")
+        if result["status"] != "ok":
+            raise SystemExit(1)
+    elif args.command == "weather-context":
+        import csv
+        from pricepath.sources.weather import fetch_weather
+        result = fetch_weather(args.location, args.start_year, args.end_year)
+        target = Path(args.output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
+        csv_path = target.with_suffix(".csv")
+        rows = result["rows"]
+        with csv_path.open("w", newline="", encoding="utf-8-sig") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        print(f"Weather context: {sum(row['status']=='complete' for row in rows)} complete / {len(rows)} months; {target}; {csv_path}")
     elif args.command == "simulate":
         commodities = list(COMMODITIES)
         print(f"Starting labelled synthetic event stream every {args.interval}s. Press Ctrl+C to stop.")

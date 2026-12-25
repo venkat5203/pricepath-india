@@ -20,6 +20,7 @@ from pricepath.config import settings
 from pricepath.db import connect, fetch_all, init_db, utc_now
 from pricepath.pipeline import generate_price_alerts, run_sync
 from pricepath.services.explainer import explain_with_ai
+from pricepath.services.quota import consume_explanation_quota
 from pricepath.services.econometrics import analyze_price_recovery, estimate_nardl
 from pricepath.services.weekly import build_weekly_briefing
 from pricepath.services.coverage import arrivals_report, matchability_report, source_coverage_report
@@ -73,8 +74,19 @@ class ExternalExplainRequest(BaseModel):
 
 
 _sync_lock = Lock()
-_ask_rate_lock = Lock()
-_ask_requests: dict[str, list[float]] = {}
+def _consume_explanation_budget(client_key: str) -> None:
+    # A bridge secret salts the per-day client digest. When no bridge is configured,
+    # conservatively share a single client bucket instead of storing raw addresses.
+    secret = getattr(settings, "ai_explain_bridge_token", "")
+    client = client_key if secret else "unconfigured"
+    try:
+        ok = consume_explanation_quota(client, secret, daily_limit=getattr(settings, "ai_daily_request_limit", 200))
+    except Exception:
+        logger.exception("AI quota service unavailable")
+        raise HTTPException(status_code=503, detail="Explanation quota temporarily unavailable; try again later.")
+    if not ok:
+        raise HTTPException(status_code=429, detail="Explanation request quota reached. Please try again later.")
+
 _last_manual_sync_at: float | None = None
 _MANUAL_SYNC_COOLDOWN_SECONDS = 600
 _weekly_brief_cache: dict[int, dict[str, Any]] = {}
@@ -308,6 +320,12 @@ def analytics_coverage() -> dict[str, Any]:
     return source_coverage_report()
 
 
+@app.get("/sources/status")
+def public_source_status() -> dict[str, Any]:
+    from pricepath.services.coverage import public_source_health
+    return public_source_health()
+
+
 @app.get("/analytics/matchability")
 def analytics_matchability(minimum_pairs: int = 30) -> dict[str, Any]:
     return matchability_report(minimum_pairs=min(max(minimum_pairs, 5), 500))
@@ -382,13 +400,7 @@ def analytics_explain(
         if forwarded_for.strip()
         else request.client.host if request.client else "unknown"
     )
-    now = time.monotonic()
-    with _ask_rate_lock:
-        recent = [stamp for stamp in _ask_requests.get(client_key, []) if now - stamp < 60]
-        if len(recent) >= 8:
-            raise HTTPException(status_code=429, detail="Please wait a moment before asking another price question.")
-        recent.append(now)
-        _ask_requests[client_key] = recent
+    _consume_explanation_budget(client_key)
 
     summaries = series_summaries(source_mode=source)
     candidates = [
@@ -625,13 +637,7 @@ def analytics_explain_external(
         if forwarded_for.strip()
         else request.client.host if request.client else "unknown"
     )
-    now = time.monotonic()
-    with _ask_rate_lock:
-        recent = [stamp for stamp in _ask_requests.get(client_key, []) if now - stamp < 60]
-        if len(recent) >= 8:
-            raise HTTPException(status_code=429, detail="Please wait before asking another price question.")
-        recent.append(now)
-        _ask_requests[client_key] = recent
+    _consume_explanation_budget(client_key)
 
     try:
         report_date = date.fromisoformat(payload.report_date)
@@ -692,7 +698,8 @@ def analytics_explain_external(
 @app.post("/analytics/basket")
 def analytics_basket(request: BasketRequest) -> dict[str, Any]:
     return household_basket_impact(request.quantities, request.geography,
-                                   source_mode=request.source, comparison_days=request.comparison_days)
+                                   source_mode=request.source, comparison_days=request.comparison_days,
+                                   as_of_date=date.today().isoformat() if request.source == "observed" else None)
 
 
 def _expected_sync_sources() -> list[str]:

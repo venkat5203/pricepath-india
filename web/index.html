@@ -30,7 +30,8 @@
         <label class="theme-picker" for="themeMode">
           <span class="theme-glyph" aria-hidden="true">&#9680;</span>
           <select id="themeMode" aria-label="Choose appearance">
-            <option value="auto">Auto &#183; time & weather</option>
+            <option value="auto">Auto &#183; local time</option>
+              <option value="auto-weather">Auto &#183; weather (location)</option>
             <option value="light">Light</option>
             <option value="dark">Dark</option>
           </select>
@@ -240,7 +241,15 @@
             </select>
             <button id="calculateBasket" class="button button-primary" type="button" disabled>Update basket</button>
           </div>
-          <p class="basket-private-note">Your list stays in this browser. No account or precise location is required.</p>
+          <div class="basket-tools">
+            <label for="basketBudget">Optional shopping budget (INR)</label>
+            <input id="basketBudget" type="number" min="0" step="10" placeholder="e.g. 1500">
+            <p id="basketBudgetStatus" role="status"></p>
+            <button id="copyBasket" class="button" type="button" disabled>Copy summary</button>
+            <button id="printBasket" class="button" type="button" disabled>Print basket</button>
+            <p id="basketShareStatus" role="status"></p>
+          </div>
+          <p class="basket-private-note">Your list stays in this browser. Quantities and the selected comparison period are sent to the price API when you calculate. No account or precise location is required.</p>
         </div>
         <aside class="basket-summary" aria-live="polite">
           <div class="basket-summary-top"><span>YOUR ESTIMATED BASKET</span><span>INDIA</span></div>
@@ -357,7 +366,7 @@
 
     <footer class="public-footer">
       <div><b>Daily Basket India</b> <span>Independent market research · Public prices are published on their own schedules.</span></div>
-      <div class="footer-links"><a href="/docs" target="_blank" rel="noreferrer">API documentation</a><a href="https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx" target="_blank" rel="noreferrer">DoCA source</a><a href="https://agmarknet.gov.in/" target="_blank" rel="noreferrer">AGMARKNET</a><a href="https://ceda.ashoka.edu.in/api-terms-conditions/" target="_blank" rel="noreferrer">CEDA terms</a></div>
+      <div class="footer-links"><a href="/trust.html">Source status and privacy</a><a href="/docs" target="_blank" rel="noreferrer">API documentation</a><a href="https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx" target="_blank" rel="noreferrer">DoCA source</a><a href="https://agmarknet.gov.in/" target="_blank" rel="noreferrer">AGMARKNET</a><a href="https://ceda.ashoka.edu.in/api-terms-conditions/" target="_blank" rel="noreferrer">CEDA terms</a></div>
       <div class="ceda-attribution">
         <span>Source: “CEDA Agri Market Data (CEDA-AMD), 2000–2023”. Centre for Economic Data &amp; Analysis, Ashoka University. Used for non-commercial purposes only; CEDA does not endorse Daily Basket. <a href="https://ceda.ashoka.edu.in/agmarknet/" target="_blank" rel="noreferrer">Data source</a></span>
         <img src="/assets/ceda-logo.svg" alt="Centre for Economic Data and Analysis logo">

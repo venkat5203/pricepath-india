@@ -13,3 +13,7 @@ logs/
 .DS_Store
 
 exports/
+
+node_modules/
+playwright-report/
+test-results/

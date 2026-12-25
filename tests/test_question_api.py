@@ -40,8 +40,7 @@ def _summary(geography="India"):
 
 
 def test_question_explainer_does_not_substitute_national_price_for_city(monkeypatch):
-    monkeypatch.setattr(api, "_ask_requests", {})
-    monkeypatch.setattr(api, "_ask_rate_lock", Lock())
+    monkeypatch.setattr(api, "_consume_explanation_budget", lambda key: None)
     monkeypatch.setattr(api, "series_summaries", lambda source_mode: [_summary("India")])
     monkeypatch.setattr(api, "settings", SimpleNamespace(gemini_api_key="", ollama_enabled=False))
     called = []
@@ -62,8 +61,7 @@ def test_question_explainer_does_not_substitute_national_price_for_city(monkeypa
 
 
 def test_question_explainer_builds_latest_observation_comparison(monkeypatch):
-    monkeypatch.setattr(api, "_ask_requests", {})
-    monkeypatch.setattr(api, "_ask_rate_lock", Lock())
+    monkeypatch.setattr(api, "_consume_explanation_budget", lambda key: None)
     monkeypatch.setattr(api, "series_summaries", lambda source_mode: [_summary("India")])
     monkeypatch.setattr(api, "fetch_all", lambda query, params=(): [])
     frame = pd.DataFrame([
@@ -109,8 +107,7 @@ def test_question_explainer_builds_latest_observation_comparison(monkeypatch):
 
 
 def test_question_explainer_honours_selected_wholesale_market_level(monkeypatch):
-    monkeypatch.setattr(api, "_ask_requests", {})
-    monkeypatch.setattr(api, "_ask_rate_lock", Lock())
+    monkeypatch.setattr(api, "_consume_explanation_budget", lambda key: None)
     retail = _summary("India")
     wholesale = {
         **_summary("India"),
@@ -167,8 +164,7 @@ def test_question_explainer_honours_selected_wholesale_market_level(monkeypatch)
 
 
 def test_question_explainer_honours_exact_source_and_unit(monkeypatch):
-    monkeypatch.setattr(api, "_ask_requests", {})
-    monkeypatch.setattr(api, "_ask_rate_lock", Lock())
+    monkeypatch.setattr(api, "_consume_explanation_budget", lambda key: None)
     national = _summary("India")
     national["source"] = "DOCA_PRICE_MONITORING"
     national["base_unit"] = "kg"
@@ -207,8 +203,7 @@ def test_question_explainer_honours_exact_source_and_unit(monkeypatch):
 
 
 def test_question_explainer_rejects_outdated_card_comparison(monkeypatch):
-    monkeypatch.setattr(api, "_ask_requests", {})
-    monkeypatch.setattr(api, "_ask_rate_lock", Lock())
+    monkeypatch.setattr(api, "_consume_explanation_budget", lambda key: None)
     summary = _summary("India")
     summary["latest_date"] = "2026-12-08"
     monkeypatch.setattr(api, "series_summaries", lambda source_mode: [summary])
@@ -257,8 +252,7 @@ def test_external_explanation_bridge_requires_server_token(monkeypatch):
 
 
 def test_external_explanation_bridge_passes_validated_shop_evidence(monkeypatch):
-    monkeypatch.setattr(api, "_ask_requests", {})
-    monkeypatch.setattr(api, "_ask_rate_lock", Lock())
+    monkeypatch.setattr(api, "_consume_explanation_budget", lambda key: None)
     monkeypatch.setattr(api, "settings", SimpleNamespace(ai_explain_bridge_token="bridge-secret"))
     captured = {}
 
@@ -295,8 +289,7 @@ def test_external_explanation_bridge_passes_validated_shop_evidence(monkeypatch)
 
 
 def test_wholesale_signal_uses_the_exact_card_dates_not_newest_two_rows(monkeypatch):
-    monkeypatch.setattr(api, "_ask_requests", {})
-    monkeypatch.setattr(api, "_ask_rate_lock", Lock())
+    monkeypatch.setattr(api, "_consume_explanation_budget", lambda key: None)
     summary = _summary("India")
     summary["latest_date"] = "2026-12-09"
     monkeypatch.setattr(api, "series_summaries", lambda source_mode: [summary])

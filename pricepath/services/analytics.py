@@ -219,6 +219,7 @@ def household_basket_impact(
     geography: str,
     source_mode: str = "observed",
     comparison_days: int = 30,
+    as_of_date: str | None = None,
 ) -> dict[str, Any]:
     """Price a user-defined basket without mixing stale or unlike observations.
 
@@ -234,7 +235,19 @@ def household_basket_impact(
     frame["observed_date"] = pd.to_datetime(frame["observed_date"], errors="coerce")
     frame["price_value"] = pd.to_numeric(frame["price_value"], errors="coerce")
     frame = frame.dropna(subset=["observed_date", "price_value"])
-    frame = frame[frame["price_value"] > 0]
+    frame = frame[(frame["price_value"] > 0) & np.isfinite(frame["price_value"])]
+    frame = frame[frame["base_unit"].isin(["kg", "litre", "dozen"])]
+    if "quality_status" in frame.columns:
+        allowed = ["valid"] if source_mode == "observed" else ["valid", "synthetic"]
+        frame = frame[frame["quality_status"].isin(allowed)]
+    if as_of_date:
+        reference = pd.Timestamp(as_of_date)
+        frame = frame[frame["observed_date"] <= reference]
+        if source_mode == "observed":
+            # Public basket deliberately restricts the benchmark to the verified national series.
+            frame = frame[(frame["source"] == "DOCA_PRICE_MONITORING") & (frame["market_level"] == "national_average")]
+        if frame.empty or (reference - frame["observed_date"].max()).days > 7:
+            return {"status": "no_data", "message": "No current comparable retail reports within seven days."}
     if frame.empty:
         return {"status": "no_data", "message": "The available retail observations did not contain valid positive prices."}
 
@@ -267,7 +280,8 @@ def household_basket_impact(
         subset = subset.sort_values("observed_date")
         latest_row = subset.iloc[-1]
         current_date = latest_row["observed_date"]
-        current_age_days = max(0, int((latest_dataset_date - current_date).days))
+        freshness_reference = pd.Timestamp(as_of_date) if as_of_date else latest_dataset_date
+        current_age_days = max(0, int((freshness_reference - current_date).days))
         if current_age_days > max_current_age_days:
             unavailable.append({
                 "commodity": label,

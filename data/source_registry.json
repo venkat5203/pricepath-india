@@ -36,6 +36,15 @@
       "coverage": "Retail 2015-2023 and state-level wholesale 2015-2024 according to portal metadata; actual rows and matched overlap must be verified after ingestion",
       "license": "Open Data Commons Attribution License as shown on resource metadata",
       "notes": "Historical backfill for model development and backtesting. Price unit is absent from source field dictionary; unit mapping is explicitly curated from the current DoCA daily report and unknown items are retained with unit_unverified status. Not a live feed."
+    },
+    {
+      "source_id": "NASA_POWER_WEATHER_CONTEXT",
+      "publisher": "NASA POWER",
+      "documentation": "https://power.larc.nasa.gov/docs/services/api/temporal/monthly/",
+      "api_url": "https://power.larc.nasa.gov/api/temporal/monthly/point",
+      "frequency": "monthly",
+      "coverage": "explicit point/grid context, Hyderabad public city reference",
+      "notes": "Temperature T2M C and PRECTOTCORR mm/day. Not statewide weather or causal attribution; annual aggregates and fill values excluded."
     }
   ]
 }
