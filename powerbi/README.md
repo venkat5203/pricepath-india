@@ -24,3 +24,6 @@ MonthlyPrices: 103 rows overall, 99 continuous-window rows, 2,689 matched days i
 
 Microsoft official CSV connector: https://learn.microsoft.com/en-us/power-query/connectors/textcsv
 Microsoft DAX guide: https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-quickstart-learn-dax-basics
+
+## Generated native-project format
+The expanded exports can generate a complete PBIP source folder under local ignored exports using `python powerbi/generate_pbip.py --exports exports --output exports/pbip-new`. Run `python powerbi/validate_pbip.py exports/pbip-new` for report/project schemas, and `dotnet run --project powerbi/tom-validator/TomValidator.csproj -- exports/pbip-new/PRICEPATH.SemanticModel/model.bim` to parse the TMSL model with Microsoft TOM. The existing generated model passed all 29 JSON schemas and TOM loaded eight tables. These are not native Power BI refresh, DAX execution, or visual-rendering checks. Open PRICEPATH.pbip in Desktop, refresh data and save as PBIX. See docs/RELEASE_HANDOFF.md.

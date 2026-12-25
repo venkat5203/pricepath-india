@@ -1164,3 +1164,5 @@ html[data-theme="dark"] .hood-shop-row{border-color:var(--line)}
 .skip-content:focus{transform:none;outline:3px solid #e8b65a;outline-offset:3px}
 .connection-notice{margin:0;padding:12px 18px;background:#fce8b0;color:#432a00;font-weight:650;text-align:center}
 .connection-notice[hidden]{display:none}
+
+.ai-feedback{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:12px}.ai-feedback button{font-size:12px;padding:6px 9px;border:1px solid currentColor;border-radius:7px;background:transparent;color:inherit;cursor:pointer}.ai-feedback button:disabled{opacity:.65;cursor:default}.ai-feedback span{font-size:12px}

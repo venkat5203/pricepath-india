@@ -27,7 +27,8 @@ const server=createServer(async (req,res)=>{
     }
     if(url.pathname==="/sources/status")return send(stats);
     if(url.pathname==="/api/ask")return send({answer:"Fixture-only source-grounded explanation.",mode:"deterministic_fallback",aiAvailable:false,sources:[{label:"DoCA",url:"https://consumeraffairs.gov.in/"}]});
-    if(url.pathname==="/health")return send({status:"ok"});
+    if(url.pathname==="/health")return send({status:"ok",feedback_supported:true});
+    if(url.pathname==="/api/feedback")return send({status:"recorded"});
     if(url.pathname==="/api/nonveg")return send({eggs:[],broilers:[],hood:[],sources:[]});
     if(url.pathname==="/api/vegetable-market")return send({records:[],markets:[],locations:[],state:"Telangana"});
     if(url.pathname.startsWith("/analytics/")||url.pathname==="/filters"||url.pathname==="/metrics")return send({});
@@ -71,6 +72,10 @@ try {
   assert.equal(await page.evaluate(()=>window.__printed),true);
   await page.locator(".rate-ask-button").first().click();
   await page.locator("#priceAiDialog").waitFor({state:"visible"});
+  await page.locator("#priceAiInput").fill("Explain the selected price");
+  await page.locator("#priceAiSend").click();
+  await page.getByRole("button",{name:"Helpful",exact:true}).click();
+  await page.getByText("Feedback received. Thank you.").waitFor();
   await page.keyboard.press("Escape");
   for(const width of [1280,375]) {
     await page.setViewportSize({width,height:900});

@@ -90,6 +90,17 @@ CREATE TABLE IF NOT EXISTS alerts (
     status TEXT NOT NULL DEFAULT 'open'
 );
 
+CREATE TABLE IF NOT EXISTS feedback_votes (
+    vote_id TEXT PRIMARY KEY,
+    day BIGINT NOT NULL,
+    mode TEXT NOT NULL,
+    rating TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_day ON feedback_votes(day);
+CREATE TABLE IF NOT EXISTS feedback_daily_limits (
+    day BIGINT PRIMARY KEY,
+    vote_count INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sync_control (
     scope TEXT PRIMARY KEY,
     sync_id TEXT NOT NULL,

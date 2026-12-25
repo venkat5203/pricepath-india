@@ -392,3 +392,19 @@ if proc_result:
         st.write("Not comparable")
         st.dataframe(pd.DataFrame(proc_result["excluded_quotes"]), hide_index=True, use_container_width=True)
     st.caption(proc_result["note"])
+
+
+with st.expander("Answer feedback (private operational summary)"):
+    st.caption("Anonymous voluntary counts only. These may be unrepresentative; use source verification to investigate unsupported explanations.")
+    if st.button("Load feedback counts", key="load_feedback_summary"):
+        try:
+            response = requests.get(f"{API_URL}/analytics/feedback-summary", timeout=15,
+                                    headers={"x-pricepath-write-token": os.getenv("API_WRITE_TOKEN", "")})
+            response.raise_for_status()
+            counts = response.json()
+            if counts["rows"]:
+                st.dataframe(pd.DataFrame(counts["rows"]), hide_index=True, use_container_width=True)
+            else:
+                st.info("No feedback has been recorded.")
+        except requests.RequestException:
+            st.warning("Feedback summary is unavailable or this instance is not authorized.")

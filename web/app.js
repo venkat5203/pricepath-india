@@ -29,6 +29,7 @@ const state = {
   assistantHistory: [],
   assistantBusy: false,
   aiAuthReady: false,
+  feedbackReady: false,
   basketItems: [],
   basketResult: null,
   basketBusy: false,
@@ -156,6 +157,7 @@ async function config() {
   state.api = String(settings.apiBaseUrl || "").replace(/\/$/, "");
   state.aiAuthReady = Boolean(settings.aiAuthReady);
   if (!state.api) throw new Error("Set PRICEPATH_API_BASE_URL in Vercel to connect the live data service.");
+  if (state.aiAuthReady) request("/health").then(data=>{state.feedbackReady=Boolean(data?.feedback_supported)}).catch(()=>{});
 }
 
 function metrics(health, stats, alerts) {
@@ -2052,6 +2054,38 @@ function openPriceAssistant(item) {
   window.setTimeout(() => $("priceAiInput").focus(), 80);
 }
 
+function addAnswerFeedback(message, result) {
+  if (!state.feedbackReady || !globalThis.crypto?.randomUUID) return;
+  const voteId = crypto.randomUUID();
+  const mode = result.aiAvailable ? "ai" : result.mode === "historical_analysis" ? "history" : "evidence";
+  const group = document.createElement("div");
+  group.className = "ai-feedback";
+  group.setAttribute("aria-label","Optional answer feedback");
+  const status = document.createElement("span");
+  status.setAttribute("role","status");
+  const choices = [["helpful","Helpful"],["not_helpful","Not helpful"],["unsupported_cause","Unsupported explanation"]];
+  const buttons = choices.map(([rating,label])=>{
+    const b=document.createElement("button");b.type="button";b.textContent=label;
+    b.addEventListener("click",async()=>{
+      buttons.forEach(x=>x.disabled=true);
+      try {
+        const response=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({vote_id:voteId,mode,rating})});
+        if(!response.ok) throw Error("Feedback unavailable");
+        const data=await response.json();
+        if(!["recorded","duplicate"].includes(data.status)) throw Error("Feedback unavailable");
+        status.textContent="Feedback received. Thank you.";
+      } catch {
+        status.textContent="Feedback could not be saved. Try again later.";
+        buttons.forEach(x=>x.disabled=false);
+      }
+    });
+    group.append(b); return b;
+  });
+  group.append(status);
+  message.append(group);
+}
+
+
 async function sendPriceQuestion(question) {
   const textValue = String(question || "").trim();
   if (!textValue || (!state.assistantItem && !state.assistantLocation) || state.assistantBusy) return;
@@ -2092,7 +2126,7 @@ async function sendPriceQuestion(question) {
     const answer = result.answer || result.explanation || "The available reports do not provide enough evidence to answer that yet.";
     const verificationRequired = result.gatewayError === "customer_verification_required";
     if (verificationRequired) {
-      const activation = "\n\nTo activate model answers, the Vercel team needs a valid payment method on file to unlock its included AI Gateway credits. Daily Basket is not purchasing credits or enabling automatic top-ups. Once the team verification is complete, ask this question again.";
+      const activation = "\n\nThe model provider requires account verification. No payment or subscription has been activated. Check the evidence-based answer for now.";
       addAssistantMessage("assistant", answer + activation, [
         ...(result.sources || []),
         { label: "Open Vercel AI Gateway", url: "https://vercel.com/ai-gateway" },
@@ -2114,6 +2148,7 @@ async function sendPriceQuestion(question) {
         const caption=document.createElement("small"); caption.textContent=`${points[0].date} to ${points.at(-1).date} | Rs ${lo} to ${hi}/${result.chart.unit} | ${points.length} reported dates`;
         message.append(svg,caption);
       }
+      addAnswerFeedback(message, result);
       $("priceAiStatus").textContent = result.aiAvailable
         ? "AI explanation · " + String(result.model || "connected model")
         : "Evidence-based fallback · " + String(result.mode || "AI unavailable").replaceAll("_", " ");

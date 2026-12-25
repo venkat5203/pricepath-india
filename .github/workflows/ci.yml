@@ -46,6 +46,7 @@ jobs:
           node --check web/api/config.js
           node --check web/api/sync.js
           node --check web/api/ask.js
+          node --check web/api/feedback.js
           node --check web/api/nonveg.js
           node --check web/api/vegetable-market.js
           node --check web/lib/nonveg.js
@@ -107,7 +108,7 @@ jobs:
           test -s "$RUNNER_TEMP/pricepath-fixture.dump"
           docker exec "$PG_CONTAINER" createdb -U postgres pricepath_restored
           docker exec -i "$PG_CONTAINER" pg_restore --exit-on-error -U postgres -d pricepath_restored < "$RUNNER_TEMP/pricepath-fixture.dump"
-          for table in price_observations market_arrivals source_runs data_quality_issues alerts actions ai_request_buckets sync_control; do
+          for table in price_observations market_arrivals source_runs data_quality_issues alerts actions ai_request_buckets sync_control feedback_votes feedback_daily_limits; do
             sql="SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text), '[]'::jsonb) FROM $table t"
             original="$(docker exec "$PG_CONTAINER" psql -U postgres -d pricepath_test -Atc "$sql")"
             restored="$(docker exec "$PG_CONTAINER" psql -U postgres -d pricepath_restored -Atc "$sql")"

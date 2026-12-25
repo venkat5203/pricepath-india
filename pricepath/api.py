@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 from threading import Lock
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import uuid4, UUID
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, Response
 import httpx
@@ -21,6 +21,7 @@ from pricepath.db import connect, fetch_all, init_db, utc_now
 from pricepath.pipeline import generate_price_alerts, run_sync
 from pricepath.services.explainer import explain_with_ai
 from pricepath.services.quota import consume_explanation_quota
+from pricepath.services.feedback import record_feedback
 from pricepath.services.sync_slot import acquire_sync_slot, release_sync_slot, latest_slot_id, slot_state
 from pricepath.services.econometrics import analyze_price_recovery, estimate_nardl
 from pricepath.services.weekly import build_weekly_briefing
@@ -55,6 +56,12 @@ class BasketRequest(BaseModel):
     geography: str
     source: str = "observed"
     comparison_days: int = Field(default=30, ge=7, le=730)
+
+
+class FeedbackRequest(BaseModel):
+    vote_id: UUID
+    mode: Literal["ai", "evidence", "history"]
+    rating: Literal["helpful", "not_helpful", "unsupported_cause"]
 
 
 class ExternalExplainRequest(BaseModel):
@@ -196,7 +203,7 @@ def health() -> dict[str, Any]:
     return {"status": "ok", "observations": total, "market_arrivals": arrivals,
             "project": "PRICEPATH India", "version": "0.7.0",
             "database": "postgresql" if settings.database_url else "sqlite",
-            "ceda_api_mode": ceda_api_mode, "ai_mode": ai_mode}
+            "ceda_api_mode": ceda_api_mode, "ai_mode": ai_mode, "feedback_supported": bool(getattr(settings, "ai_explain_bridge_token", ""))}
 
 
 @app.get("/market-prices/rythu-bazaar")
@@ -630,6 +637,25 @@ def analytics_explain(
     answer["ai_available"] = answer.get("mode") in {"gemini", "local_ollama"}
     answer["evidence"] = evidence
     return answer
+
+
+@app.get("/analytics/feedback-summary", dependencies=[Depends(require_write_token)])
+def feedback_summary() -> dict[str, Any]:
+    rows = fetch_all("SELECT mode, rating, COUNT(*) AS votes FROM feedback_votes GROUP BY mode, rating ORDER BY mode, rating")
+    return {"rows": rows, "note": "Voluntary, anonymous structured feedback; not representative or proof of answer correctness."}
+
+
+@app.post("/analytics/feedback")
+def feedback(request: FeedbackRequest, x_pricepath_ai_bridge_token: str | None = Header(default=None)) -> dict[str, Any]:
+    expected = getattr(settings, "ai_explain_bridge_token", "")
+    if not expected or not secrets.compare_digest(x_pricepath_ai_bridge_token or "", expected):
+        raise HTTPException(status_code=401, detail="A valid service token is required.")
+    if request.vote_id.version != 4:
+        raise HTTPException(status_code=422, detail="Invalid anonymous vote ID.")
+    result = record_feedback(str(request.vote_id), request.mode, request.rating)
+    if result == "limited":
+        raise HTTPException(status_code=429, detail="Feedback limit reached.")
+    return {"status": result}
 
 
 @app.post("/analytics/explain-external")

@@ -51,3 +51,8 @@ def test_postgres_schema_upserts_quota_and_refresh_lease(monkeypatch):
         slots = list(pool.map(lambda n: acquire_sync_slot(f"test-{n}", now),range(12)))
     assert slots.count("acquired") == 1
     release_sync_slot(f"test-{slots.index('acquired')}")
+    from pricepath.services.feedback import record_feedback
+    from uuid import uuid4
+    vote = str(uuid4())
+    assert record_feedback(vote, "ai", "helpful", now) == "recorded"
+    assert record_feedback(vote, "ai", "helpful", now) == "duplicate"
