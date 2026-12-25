@@ -80,6 +80,10 @@ try {
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),"horizontal overflow "+width+" "+mode);
     }
   }
+  await page.goto(base+"/research.html");
+  await page.getByRole("heading",{name:"How do wholesale prices reach households?"}).waitFor();
+  assert.equal(await page.getByText("24,999",{exact:true}).count(),1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2), "Research page overflows mobile");
   await page.goto(base+"/trust.html");
   await page.locator("#sourceRows").getByText("Within source cadence").waitFor();
   await page.goto(base);

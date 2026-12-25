@@ -30,13 +30,13 @@ def api_get(path: str, params: dict | None = None):
 
 
 def api_post(path: str, payload: dict | None = None):
-    response = requests.post(f"{API_URL}{path}", json=payload, timeout=90)
+    response = requests.post(f"{API_URL}{path}", json=payload, timeout=90, headers={"x-pricepath-write-token": os.getenv("API_WRITE_TOKEN", "")} if path == "/demo/event" and os.getenv("API_WRITE_TOKEN") else None)
     response.raise_for_status()
     return response.json()
 
 
 def api_patch(path: str, payload: dict):
-    response = requests.patch(f"{API_URL}{path}", json=payload, timeout=15)
+    response = requests.patch(f"{API_URL}{path}", json=payload, timeout=15, headers={"x-pricepath-write-token": os.getenv("API_WRITE_TOKEN", "")} if os.getenv("API_WRITE_TOKEN") else None)
     response.raise_for_status()
     return response.json()
 
@@ -358,7 +358,7 @@ with st.form("procurement_quote_form"):
             "other_fee": st.column_config.TextColumn("Other fee total INR"),
         },
     )
-    st.caption("Repeat the exact commodity, specification, geography and unit on each quote. Dates and all quantities/fees must be supplied. No supplier data is sent to the AI provider or saved in the public database.")
+    st.caption("Repeat the exact commodity, specification, geography and unit on each quote. Dates and all quantities/fees must be supplied. Quote entries are kept in the Streamlit server session and are not sent to the AI provider or saved in the public database. Use a private, local instance for confidential quotes.")
     submitted = st.form_submit_button("Compare delivered costs")
 if submitted:
     from pricepath.services.procurement import compare_quotes

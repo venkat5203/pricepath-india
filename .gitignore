@@ -17,3 +17,7 @@ exports/
 node_modules/
 playwright-report/
 test-results/
+
+# Optional local TOM validator build output
+powerbi/tom-validator/bin/
+powerbi/tom-validator/obj/

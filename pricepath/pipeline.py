@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -232,22 +233,35 @@ def _create_recommendation(alert_id: int, commodity: str, code: str, latest_pric
                   expected_metric=metric, baseline_value=latest_price, is_simulated=is_simulated)
 
 
-def generate_price_alerts(source_mode: str = "observed") -> int:
+def generate_price_alerts(source_mode: str = "observed", as_of_date: str | None = None) -> int:
     """Create rule-based, auditable alerts. No external market actions are executed."""
     frame = load_prices(source_mode=source_mode)
     if frame.empty:
         return 0
+    expected_quality = "synthetic" if source_mode == "simulated" else "valid"
+    frame = frame[(frame["quality_status"] == expected_quality) & (frame["base_unit"].isin(["kg", "litre", "liter", "piece", "dozen"]))]
+    frame = frame[frame["price_value"].map(lambda value: math.isfinite(value) and value > 0)]
+    if source_mode == "observed":
+        frame = frame[~frame["is_simulated"] & (frame["source"] == "DOCA_PRICE_MONITORING")]
+    elif source_mode != "simulated":
+        raise ValueError("Use observed or simulated alerts explicitly")
+    else:
+        frame = frame[frame["is_simulated"]]
+    as_of = pd.Timestamp(as_of_date or datetime.now(timezone.utc).date().isoformat())
     created = 0
-    for (commodity, geography, price_type, unit), group in frame.groupby(
-        ["commodity", "geography", "price_type", "base_unit"], dropna=False
+    for (commodity, geography, price_type, unit, source, market_level), group in frame.groupby(
+        ["commodity", "geography", "price_type", "base_unit", "source", "market_level"], dropna=False
     ):
         group = group.sort_values(["observed_date", "id"]).drop_duplicates(subset=["observed_date"], keep="last")
         if len(group) < 2:
             continue
         latest = group.iloc[-1]
+        # Operational alerts are for recent, dated official observations, not archival studies.
+        if not 0 <= (as_of - latest["observed_date"]).days <= 7:
+            continue
         # Find a comparison observation near 30 days before the latest date.
         target = latest["observed_date"] - pd.Timedelta(days=30)
-        prior = group[group["observed_date"] <= target]
+        prior = group[(group["observed_date"] <= target) & (group["observed_date"] >= target - pd.Timedelta(days=7))]
         if prior.empty:
             continue
         baseline = prior.iloc[-1]
@@ -262,8 +276,8 @@ def generate_price_alerts(source_mode: str = "observed") -> int:
             )
             before = fetch_all(
                 """SELECT id FROM alerts WHERE commodity=? AND geography=? AND code=? AND status='open'
-                   AND created_at >= ? ORDER BY id DESC LIMIT 1""",
-                (commodity, geography, code, (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()),
+                   AND is_simulated=? AND created_at >= ? ORDER BY id DESC LIMIT 1""",
+                (commodity, geography, code, int(bool(latest["is_simulated"])), (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()),
             )
             if not before:
                 if source_mode == "simulated":
@@ -274,7 +288,9 @@ def generate_price_alerts(source_mode: str = "observed") -> int:
                     "baseline_price": float(baseline["price_value"]),
                     "latest_price": float(latest["price_value"]),
                     "change_pct": pct,
-                    "source": str(latest["source"]),
+                    "source": str(source),
+                    "market_level": str(market_level),
+                    "base_unit": str(unit),
                 }, is_simulated=bool(latest["is_simulated"]))
                 _create_recommendation(alert_id, commodity, code, float(latest["price_value"]),
                                        is_simulated=bool(latest["is_simulated"]))
