@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import argparse
 import logging
+import json
+from pathlib import Path
 import random
 import time
 
 from pricepath.config import settings
 from pricepath.db import init_db
-from pricepath.pipeline import generate_price_alerts, run_sync
+from pricepath.export import export_powerbi_csv
+from pricepath.pipeline import backfill_idp_history, generate_price_alerts, run_sync
 from pricepath.simulator import COMMODITIES, emit_demo_event, seed_demo_data
 
 
@@ -18,6 +21,21 @@ def main() -> None:
     seed = sub.add_parser("seed-demo", help="Insert explicitly labelled synthetic historical data")
     seed.add_argument("--days", type=int, default=730)
     sub.add_parser("sync", help="Fetch public DoCA and CEDA price data")
+    backfill = sub.add_parser("backfill-idp", help="Import historical DoCA daily state-level data from India Data Portal")
+    backfill.add_argument("--state", default="Telangana", help="State name; use 'all' to import all states")
+    backfill.add_argument("--start-date", default=None, help="Optional inclusive YYYY-MM-DD start date")
+    backfill.add_argument("--end-date", default=None, help="Optional inclusive YYYY-MM-DD end date")
+    backfill.add_argument("--commodity", default=None, help="Exact source commodity label, e.g. Onion")
+    backfill.add_argument("--batch-size", type=int, default=5000)
+    export = sub.add_parser("export-powerbi", help="Export observed analytical tables to CSV for Power BI")
+    export.add_argument("--output", default="./exports")
+    export.add_argument("--include-simulated", action="store_true", help="Include explicitly labelled synthetic rows")
+    research = sub.add_parser("research-case", help="Run reproducible historical NARDL and recovery study")
+    research.add_argument("--commodity", required=True)
+    research.add_argument("--geography", required=True)
+    research.add_argument("--start-month")
+    research.add_argument("--end-month")
+    research.add_argument("--output", default="./exports/research_case.json")
     simulate = sub.add_parser("simulate", help="Continuously emit labelled synthetic price events")
     simulate.add_argument("--interval", type=int, default=settings.simulator_interval_seconds)
     simulate.add_argument("--once", action="store_true")
@@ -34,6 +52,26 @@ def main() -> None:
         print(f"Inserted {saved:,} synthetic observations (received={received:,}).")
     elif args.command == "sync":
         print(run_sync())
+    elif args.command == "backfill-idp":
+        state_filter = None if args.state.casefold() == "all" else args.state
+        result = backfill_idp_history(state_filter=state_filter, start_date=args.start_date,
+                                      end_date=args.end_date, batch_size=max(100, min(args.batch_size, 50000)), commodity_filter=args.commodity)
+        print(result)
+        if any(source["status"] != "success" for source in result["sources"]):
+            raise SystemExit(1)
+    elif args.command == "export-powerbi":
+        print(export_powerbi_csv(args.output, include_simulated=args.include_simulated))
+    elif args.command == "research-case":
+        from pricepath.services.econometrics import estimate_nardl, analyze_price_recovery
+        options = {"start_month": args.start_month, "end_month": args.end_month}
+        result = {"nardl": estimate_nardl(args.commodity, args.geography, **options),
+                  "recovery": analyze_price_recovery(args.commodity, args.geography, **options)}
+        target = Path(args.output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
+        print(f"Research results: {target}; model={result['nardl']['status']}; recovery={result['recovery']['status']}")
+        if result["nardl"]["status"] != "nardl_result":
+            raise SystemExit(1)
     elif args.command == "simulate":
         commodities = list(COMMODITIES)
         print(f"Starting labelled synthetic event stream every {args.interval}s. Press Ctrl+C to stop.")

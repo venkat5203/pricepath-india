@@ -110,7 +110,13 @@ def paired_retail_wholesale(source_mode: str = "observed", geography: str | None
         return pd.DataFrame()
     frame = frame[frame["price_type"].isin(["retail", "wholesale"])].copy()
     # Pair only records with the same commodity, exact geography, date, base unit and source.
-    keys = ["commodity", "geography", "observed_date", "base_unit", "source"]
+    # Invalid/unmapped source rows are retained for auditability but excluded from
+    # price comparisons. Pair only exact product, date, geography, source, market
+    # level and normalized measurement unit matches.
+    if "quality_status" in frame.columns:
+        allowed_quality = {"valid", "synthetic"} if source_mode in {"simulated", "all"} else {"valid"}
+        frame = frame[frame["quality_status"].isin(allowed_quality)].copy()
+    keys = ["commodity", "geography", "observed_date", "base_unit", "source", "market_level"]
     frame = frame.sort_values(["observed_date", "id"]).drop_duplicates(
         subset=keys + ["price_type"], keep="last"
     )
@@ -133,6 +139,10 @@ def estimate_asymmetric_pass_through(
     if paired.empty:
         return {"status": "insufficient_data", "reason": "No same-date retail/wholesale pairs are available."}
     paired = paired[paired["commodity"] == commodity].sort_values("observed_date")
+    # A regression across different source, market-level or unit series is not comparable.
+    series_keys = [key for key in ("source", "base_unit", "market_level") if key in paired.columns]
+    if series_keys and len(paired[series_keys].drop_duplicates()) > 1:
+        return {"status": "insufficient_data", "reason": "Multiple incompatible price series match. Select one comparable source and unit."}
     # The model below is an exploratory contemporaneous short-run regression, not a causal NARDL model.
     paired = paired.drop_duplicates(subset=["observed_date"])
     if len(paired) < minimum_pairs:

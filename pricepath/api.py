@@ -20,6 +20,7 @@ from pricepath.config import settings
 from pricepath.db import connect, fetch_all, init_db, utc_now
 from pricepath.pipeline import generate_price_alerts, run_sync
 from pricepath.services.explainer import explain_with_ai
+from pricepath.services.econometrics import analyze_price_recovery, estimate_nardl
 from pricepath.services.weekly import build_weekly_briefing
 from pricepath.services.coverage import arrivals_report, matchability_report, source_coverage_report
 from pricepath.services.analytics import (
@@ -326,6 +327,30 @@ def analytics_spreads(source: str = "observed") -> list[dict[str, Any]]:
 @app.get("/analytics/asymmetry")
 def analytics_asymmetry(commodity: str, geography: str, source: str = "observed") -> dict[str, Any]:
     return estimate_asymmetric_pass_through(commodity, geography, source_mode=source)
+
+
+@app.get("/analytics/nardl")
+def analytics_nardl(commodity: str, geography: str, source: Literal["observed", "simulated"] = "observed",
+                    minimum_months: int = 60, maximum_lag: int = 3,
+                    start_month: str | None = None, end_month: str | None = None) -> dict[str, Any]:
+    return estimate_nardl(commodity, geography, source_mode=source,
+                          minimum_months=min(max(minimum_months, 60), 240),
+                          maximum_lag=min(max(maximum_lag, 1), 4),
+                          start_month=start_month, end_month=end_month)
+
+
+@app.get("/analytics/recovery")
+def analytics_recovery(commodity: str, geography: str, source: Literal["observed", "simulated"] = "observed",
+                       wholesale_drop_threshold_pct: float = 5.0,
+                       lookback_months: int = 3, forward_months: int = 3,
+                       start_month: str | None = None, end_month: str | None = None) -> dict[str, Any]:
+    return analyze_price_recovery(
+        commodity, geography, source_mode=source,
+        wholesale_drop_threshold_pct=min(max(wholesale_drop_threshold_pct, 1.0), 50.0),
+        lookback_months=min(max(lookback_months, 2), 12),
+        forward_months=min(max(forward_months, 1), 6),
+        start_month=start_month, end_month=end_month,
+    )
 
 
 @app.get("/analytics/explain")

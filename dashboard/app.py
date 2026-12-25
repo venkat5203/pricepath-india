@@ -57,7 +57,7 @@ except requests.RequestException:
 
 with st.sidebar:
     st.header("Controls")
-    source_label = st.radio("Data view", ["All data", "Observed public data", "Simulated demo data"], index=0)
+    source_label = st.radio("Data view", ["All data", "Observed public data", "Simulated demo data"], index=1)
     source_mode = {"All data": "all", "Observed public data": "observed", "Simulated demo data": "simulated"}[source_label]
     st.caption("Public data refreshes according to the source's publishing cadence. It is not tick-by-tick market data.")
     if st.button("Sync official public sources", use_container_width=True):
@@ -169,6 +169,38 @@ if selected_commodity:
         else:
             st.warning(model.get("reason", "Not enough matched data for an analysis."))
             st.caption("The observed government series currently supplies a limited set of historical anchor points per report. The system needs at least 30 matched same-date observations before estimating this exploratory model.")
+
+with st.expander("Advanced research: NARDL and price recovery"):
+    st.caption("Research only. Observed and simulated datasets are kept separate. Results are associations, not causal explanations.")
+    research_commodity = st.text_input("Commodity", value="Onion", key="research_commodity")
+    research_geography = st.text_input("State or exact reporting geography", value="Telangana", key="research_geography")
+    research_start = st.text_input("Start month (optional YYYY-MM)", key="research_start")
+    research_end = st.text_input("End month (optional YYYY-MM)", key="research_end")
+    if st.button("Run matched-panel research", key="run_research"):
+        query = {"commodity": research_commodity.strip(), "geography": research_geography.strip(), "source": "observed"}
+        if research_start.strip():
+            query["start_month"] = research_start.strip()
+        if research_end.strip():
+            query["end_month"] = research_end.strip()
+        for label, endpoint in [("NARDL model", "nardl"), ("Wholesale price recovery episodes", "recovery")]:
+            st.markdown("**" + label + "**")
+            try:
+                result = api_get("/analytics/" + endpoint, query)
+                panel = result.get("panel", {})
+                if panel.get("unit_mapping_warning"):
+                    st.warning(panel["unit_mapping_warning"])
+                if result.get("status") in ("nardl_result", "ok"):
+                    st.write(result.get("interpretation", ""))
+                    if endpoint == "recovery" and result.get("events"):
+                        st.dataframe(pd.DataFrame(result["events"]), hide_index=True)
+                    st.json(result)
+                else:
+                    st.warning(result.get("reason", "No eligible matched observations."))
+                    if panel:
+                        st.json(panel)
+            except requests.RequestException as exc:
+                st.error(f"Research endpoint unavailable: {exc}")
+    st.caption("Import historical observations using the backfill CLI. Provisional historical units require verification before publication.")
 
 st.subheader("3. Household basket impact calculator")
 st.write("Enter the quantity your household typically buys for one comparison period. The selected data source and geography determine whether the estimate can be calculated.")

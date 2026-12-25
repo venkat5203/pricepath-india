@@ -11,3 +11,5 @@ data/*.db-wal
 logs/
 .backups/
 .DS_Store
+
+exports/

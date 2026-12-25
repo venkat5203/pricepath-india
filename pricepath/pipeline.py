@@ -16,6 +16,7 @@ from pricepath.db import (
     insert_observations,
     insert_market_arrivals,
     record_quality_issue,
+    record_source_run,
     start_source_run,
     utc_now,
 )
@@ -26,6 +27,7 @@ from pricepath.sources.ceda_portal import (
     fetch_telangana_ceda_portal_prices,
 )
 from pricepath.sources.doca import fetch_doca_report
+from pricepath.sources.indiadataportal import IndiaDataPortalSource
 
 logger = logging.getLogger(__name__)
 
@@ -278,3 +280,90 @@ def generate_price_alerts(source_mode: str = "observed") -> int:
                                        is_simulated=bool(latest["is_simulated"]))
                 created += 1
     return created
+
+
+def backfill_idp_history(
+    state_filter: str | None = "Telangana",
+    start_date: str | None = None,
+    end_date: str | None = None,
+    batch_size: int = 5000,
+    commodity_filter: str | None = None,
+) -> dict[str, Any]:
+    """Idempotently import historical DoCA state-level retail and wholesale data.
+
+    This is an explicit one-time/backfill operation, not part of frequent live sync.
+    It streams batches into SQLite to avoid loading 100+ MB resources into memory.
+    """
+    adapter = IndiaDataPortalSource()
+    results: list[dict[str, Any]] = []
+    for price_type in ("retail", "wholesale_state"):
+        source_name = f"IDP_DOCA_HISTORICAL_{price_type.upper()}"
+        started = utc_now()
+        timer_start = time.perf_counter()
+        received = 0
+        saved = 0
+        first_date: str | None = None
+        last_date: str | None = None
+        try:
+            for batch in adapter.iter_batches(
+                price_type=price_type, batch_size=batch_size, state_filter=state_filter,
+                start_date=start_date, end_date=end_date, commodity_filter=commodity_filter,
+            ):
+                batch_received, batch_saved = insert_observations(batch)
+                received += batch_received
+                saved += batch_saved
+                batch_dates = [row["observed_date"] for row in batch]
+                if batch_dates:
+                    first_date = min(first_date, min(batch_dates)) if first_date else min(batch_dates)
+                    last_date = max(last_date, max(batch_dates)) if last_date else max(batch_dates)
+                logger.info("IDP historical import %s: received=%s saved=%s", price_type, received, saved)
+            duration_ms = round((time.perf_counter() - timer_start) * 1000, 2)
+            status = "success" if received else "success_empty"
+            adapter_stats = dict(getattr(adapter, "stats", {}) or {})
+            resource_id = (
+                "45f8c494-03d2-46b5-aa1a-a5e3656c3da6"
+                if price_type == "retail"
+                else "e6b8a69f-2701-4017-b24a-d16614c62000"
+            )
+            if adapter_stats.get("invalid_rows_rejected", 0):
+                record_quality_issue(
+                    source_name, "historical_rows_rejected", "medium", resource_id,
+                    f"Importer rejected {adapter_stats['invalid_rows_rejected']:,} malformed or incomplete source rows. "
+                    f"Raw rows scanned: {adapter_stats.get('raw_rows_scanned', 0):,}.",
+                )
+            if adapter_stats.get("unit_unverified_rows", 0):
+                record_quality_issue(
+                    source_name, "historical_unit_unverified", "medium", resource_id,
+                    f"{adapter_stats['unit_unverified_rows']:,} imported rows have no unit mapping "
+                    "and are excluded from matched price analytics.",
+                )
+            if adapter_stats.get("provisional_unit_mappings", 0):
+                record_quality_issue(
+                    source_name, "historical_unit_mapping_provisional", "medium", resource_id,
+                    f"{adapter_stats['provisional_unit_mappings']:,} imported rows use a provisional "
+                    "mapping from source field-level units and current DoCA commodity definitions. "
+                    "Verify source-year conventions before publishing model findings.",
+                )
+            run_details = {
+                "duration_ms": duration_ms, "state_filter": state_filter,
+                "start_date_filter": start_date, "end_date_filter": end_date,
+                "first_observed_date": first_date, "last_observed_date": last_date,
+                "resource_id": resource_id,
+                "adapter_stats": adapter_stats,
+                "idempotent": True,
+            }
+            record_source_run(source_name, started, status, received, saved, details=run_details)
+            results.append({"source": source_name, "status": status, "records_received": received,
+                            "records_saved_or_updated": saved, "duration_ms": duration_ms,
+                            "first_observed_date": first_date, "last_observed_date": last_date,
+                            "adapter_stats": adapter_stats})
+        except Exception as exc:
+            duration_ms = round((time.perf_counter() - timer_start) * 1000, 2)
+            logger.exception("Historical IDP import failed for %s", price_type)
+            record_quality_issue(source_name, "historical_import_error", "high", source_name, str(exc))
+            record_source_run(source_name, started, "failed", received, saved, str(exc),
+                              details={"duration_ms": duration_ms, "state_filter": state_filter})
+            results.append({"source": source_name, "status": "failed", "records_received": received,
+                            "records_saved_or_updated": saved, "error": str(exc), "duration_ms": duration_ms,
+                            "adapter_stats": dict(getattr(adapter, "stats", {}) or {})})
+    return {"state_filter": state_filter, "date_range": {"start": start_date, "end": end_date}, "sources": results}
