@@ -11,7 +11,7 @@ const row={commodity:"Onion",geography:"India",price_type:"retail",base_unit:"kg
 const item={...row,latest_price:44,latest_date:fixtureDate,previous_price:40,previous_date:"2026-12-17",change_pct:10,history:[{date:"2026-12-17",price:40},{date:fixtureDate,price:44}]};
 const rice={...row,commodity:"Rice",price_value:50};
 const stats={status:"ok",series:[{source:"DOCA_PRICE_MONITORING",market_level:"national_average",kind:"price",latest_observed_date:fixtureDate,last_retrieved_at:fixtureDate,status:"current"}],note:"Freshness is a source-cadence indicator."};
-const contentTypes={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".svg":"image/svg+xml",".jpg":"image/jpeg",".webmanifest":"application/manifest+json"};
+const contentTypes={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".svg":"image/svg+xml",".jpg":"image/jpeg",".png":"image/png",".webmanifest":"application/manifest+json"};
 const server=createServer(async (req,res)=>{
   const url=new URL(req.url,"http://localhost");
   const send=(v)=>{res.writeHead(200,{"Content-Type":"application/json"});res.end(JSON.stringify(v));};
@@ -46,6 +46,13 @@ try {
   const page=await context.newPage();
   const pageErrors=[];page.on("pageerror",e=>pageErrors.push(e.message));
   await page.goto(base);
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(()=>document.activeElement.className),"skip-content");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(()=>document.activeElement.id),"main-content");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).scrollBehavior),"auto");
+  await page.emulateMedia({reducedMotion:"no-preference"});
   await page.locator("#priceCards").getByText("Onion",{exact:true}).waitFor({timeout:25000});
   await page.locator("#priceSearch").fill("rice");
   assert.equal(await page.locator(".daily-rate-card").count(),1);
@@ -75,7 +82,28 @@ try {
   }
   await page.goto(base+"/trust.html");
   await page.locator("#sourceRows").getByText("Within source cadence").waitFor();
+  await page.goto(base);
+  await page.evaluate(()=>navigator.serviceWorker.ready);
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  const manifest = await page.evaluate(async()=>fetch("/site.webmanifest").then(r=>r.json()));
+  assert.equal(manifest.display,"standalone");
+  for(const size of [192,512]){
+    const icon=manifest.icons.find(x=>x.sizes===size+"x"+size);
+    assert.ok(icon);
+    const dimensions=await page.evaluate(src=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve([img.naturalWidth,img.naturalHeight]);img.onerror=reject;img.src=src;}),icon.src);
+    assert.deepEqual(dimensions,[size,size]);
+  }
+  const cached=await page.evaluate(async()=>{const c=await caches.open("daily-basket-offline-v1");return (await c.keys()).map(x=>new URL(x.url).pathname)});
+  assert.deepEqual(cached,["/offline.html"]);
+  await context.setOffline(true);
+  await page.locator("#offlineNotice").waitFor({state:"visible"});
+  await page.reload();
+  await page.getByRole("heading",{name:"You're offline"}).waitFor();
+  assert.equal(await page.locator("#priceCards").count(),0);
+  await context.setOffline(false);
+  await page.getByRole("link",{name:"Try again"}).click();
+  await page.locator("#priceCards").getByText("Onion",{exact:true}).waitFor({timeout:25000});
   assert.equal(pageErrors.length,0,pageErrors.join("\n"));
   await context.close();
-  console.log("Browser smoke passed: search, tabs, basket budget/copy/print, dialog, desktop/mobile light/dark/auto, source status.");
+  console.log("Browser smoke passed: search, tabs, basket budget/copy/print, dialog, desktop/mobile light/dark/auto, source status, keyboard, reduced motion, install manifest and offline recovery.");
 } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}

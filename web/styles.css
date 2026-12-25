@@ -1159,3 +1159,8 @@ html[data-theme="dark"] .hood-shop-row{border-color:var(--line)}
   .basket-line,.basket-summary{break-inside:avoid}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+.skip-content{position:fixed;z-index:10000;left:12px;top:12px;transform:translateY(-200%);padding:12px 16px;background:#153a32;color:#fff;border-radius:8px;text-decoration:none}
+.skip-content:focus{transform:none;outline:3px solid #e8b65a;outline-offset:3px}
+.connection-notice{margin:0;padding:12px 18px;background:#fce8b0;color:#432a00;font-weight:650;text-align:center}
+.connection-notice[hidden]{display:none}

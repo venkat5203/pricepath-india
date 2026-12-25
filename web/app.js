@@ -2310,3 +2310,16 @@ loadNonvegRates();
 loadVegetableMarketRates();
 
 loadProduceImageManifest(); // load credited product photos
+
+const offlineNotice = document.getElementById("offlineNotice");
+function updateConnectionNotice() {
+  if (offlineNotice) offlineNotice.hidden = navigator.onLine;
+}
+window.addEventListener("online", updateConnectionNotice);
+window.addEventListener("offline", updateConnectionNotice);
+updateConnectionNotice();
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {
+    // Online app remains usable if the optional offline fallback cannot install.
+  });
+}

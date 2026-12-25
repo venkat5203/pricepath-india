@@ -43,6 +43,16 @@ def main() -> None:
     robust.add_argument("--end-month", required=True)
     robust.add_argument("--break-month")
     robust.add_argument("--output", default="./exports/research_robustness.json")
+    compare = sub.add_parser("research-compare", help="Compare a predeclared commodity family in a common window")
+    compare.add_argument("--commodities", nargs="+", required=True)
+    compare.add_argument("--geography", required=True)
+    compare.add_argument("--start-month", required=True)
+    compare.add_argument("--end-month", required=True)
+    compare.add_argument("--output", default="./exports/research_comparison.json")
+    energy = sub.add_parser("energy-context", help="Export monthly World Bank global crude oil context")
+    energy.add_argument("--start-year", type=int, required=True)
+    energy.add_argument("--end-year", type=int, required=True)
+    energy.add_argument("--output", default="./exports/energy_context.json")
     weather = sub.add_parser("weather-context", help="Export monthly public NASA POWER context")
     weather.add_argument("--location", default="Hyderabad", choices=["Hyderabad"])
     weather.add_argument("--start-year", type=int, required=True)
@@ -93,6 +103,25 @@ def main() -> None:
         print(f"Robustness results: {target}; status={result['status']}")
         if result["status"] != "ok":
             raise SystemExit(1)
+    elif args.command == "research-compare":
+        from pricepath.services.comparison import commodity_comparison
+        result = commodity_comparison(args.commodities, args.geography, args.start_month, args.end_month)
+        target = Path(args.output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
+        print(f"Commodity comparison: {target}; {len(result['results'])} specifications")
+    elif args.command == "energy-context":
+        import csv
+        from pricepath.sources.energy import fetch_energy_context
+        result = fetch_energy_context(args.start_year, args.end_year)
+        target = Path(args.output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
+        with target.with_suffix(".csv").open("w", newline="", encoding="utf-8-sig") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(result["rows"][0]))
+            writer.writeheader()
+            writer.writerows(result["rows"])
+        print(f"Energy context: {sum(row['status']=='observed' for row in result['rows'])} observed / {len(result['rows'])} months; {target}")
     elif args.command == "weather-context":
         import csv
         from pricepath.sources.weather import fetch_weather

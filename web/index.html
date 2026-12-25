@@ -15,8 +15,10 @@
 <link rel="stylesheet" href="/styles.css?v=20261214-editorial">
 </head>
 <body>
+<a class="skip-content" href="#main-content">Skip to food prices</a>
+<div id="offlineNotice" role="status" class="connection-notice" hidden>Offline. Shown reports may be out of date. Reconnect to refresh prices.</div>
 <div class="shell">
-  <main class="main">
+  <main id="main-content" class="main" tabindex="-1">
     <header class="simple-header">
       <a class="simple-brand" href="/" aria-label="Daily Basket India home">
         <img class="rateora-logo" src="/assets/rateora-mark.svg" alt="" width="48" height="48">
@@ -401,7 +403,7 @@
       </div>
     </div>
     <form id="priceAiForm" class="ai-chat-form">
-      <textarea id="priceAiInput" rows="2" maxlength="420" placeholder="Ask a question about this price&hellip;" required></textarea>
+      <textarea id="priceAiInput" aria-label="Ask a question about this price" rows="2" maxlength="420" placeholder="Ask a question about this price&hellip;" required></textarea>
       <button id="priceAiSend" type="submit"><span>Ask</span><span aria-hidden="true">&uarr;</span></button>
     </form>
     <div class="ai-dialog-footer">

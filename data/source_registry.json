@@ -45,6 +45,14 @@
       "frequency": "monthly",
       "coverage": "explicit point/grid context, Hyderabad public city reference",
       "notes": "Temperature T2M C and PRECTOTCORR mm/day. Not statewide weather or causal attribution; annual aggregates and fill values excluded."
+    },
+    {
+      "source_id": "WORLD_BANK_GLOBAL_CRUDE_CONTEXT",
+      "publisher": "World Bank Prospects Group",
+      "documentation": "https://www.worldbank.org/en/research/commodity-markets",
+      "frequency": "monthly",
+      "coverage": "Global average crude oil, nominal USD/barrel",
+      "notes": "Not a Hyderabad diesel or freight quote. No FX conversion or causal attribution; preserve blanks."
     }
   ]
 }

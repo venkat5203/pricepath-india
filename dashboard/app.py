@@ -330,3 +330,65 @@ else:
 with st.expander("Data matching rules and limitations"):
     for note in coverage.get("notes", []) + matchability.get("limitations", []):
         st.write(f"- {note}")
+
+
+st.subheader("Procurement quote workbench")
+st.caption("Local, manually entered supplier quotes only. Enter all fees in INR, including explicit zeroes; no orders are executed or prices fetched.")
+with st.form("procurement_quote_form"):
+    c1, c2 = st.columns(2)
+    commodity = c1.text_input("Required commodity", key="proc_commodity")
+    spec = c2.text_input("Required grade / variety / cut", key="proc_spec")
+    area = c1.text_input("Exact delivery area", key="proc_area")
+    unit = c2.selectbox("Quote unit", ["kg", "litre", "piece", "dozen"], key="proc_unit")
+    quantity = c1.number_input("Required quantity", min_value=0.01, value=10.0, step=1.0, key="proc_quantity")
+    as_of = c2.date_input("Comparison date", value=date.today(), key="proc_asof")
+    columns = ["supplier", "reference", "commodity", "specification", "geography", "unit", "currency",
+               "quote_date", "valid_until", "unit_price", "minimum_quantity", "available_quantity",
+               "delivery_fee", "additional_tax", "other_fee"]
+    quote_df = st.data_editor(
+        pd.DataFrame({key: pd.Series(dtype="object") for key in columns}),
+        num_rows="dynamic", use_container_width=True, key="proc_quotes", hide_index=True,
+        column_config={
+            "quote_date": st.column_config.TextColumn("Quote date YYYY-MM-DD"),
+            "valid_until": st.column_config.TextColumn("Valid until YYYY-MM-DD"),
+            "currency": st.column_config.TextColumn("Currency (INR)"),
+            "unit_price": st.column_config.TextColumn("Price per unit INR"),
+            "additional_tax": st.column_config.TextColumn("Tax not included in price INR"),
+            "delivery_fee": st.column_config.TextColumn("Delivery total INR"),
+            "other_fee": st.column_config.TextColumn("Other fee total INR"),
+        },
+    )
+    st.caption("Repeat the exact commodity, specification, geography and unit on each quote. Dates and all quantities/fees must be supplied. No supplier data is sent to the AI provider or saved in the public database.")
+    submitted = st.form_submit_button("Compare delivered costs")
+if submitted:
+    from pricepath.services.procurement import compare_quotes
+    try:
+        quote_records = quote_df.astype(object).where(pd.notna(quote_df), None).to_dict(orient="records")
+        st.session_state["proc_result"] = compare_quotes(
+            {"commodity": commodity, "specification": spec, "geography": area, "unit": unit, "quantity": quantity},
+            quote_records, as_of=as_of,
+        )
+    except ValueError as exc:
+        st.session_state.pop("proc_result", None)
+        st.error(str(exc))
+proc_result = st.session_state.get("proc_result")
+if proc_result:
+    st.caption(f"Compared as of {proc_result['as_of']} for {proc_result['requirement']['commodity']}, "
+               f"{proc_result['requirement']['specification']}, {proc_result['requirement']['geography']}, "
+               f"{proc_result['requirement']['quantity']} {proc_result['requirement']['unit']}.")
+    ranked = proc_result["ranked_quotes"]
+    if ranked:
+        st.metric("Lowest comparable delivered cost", "INR " + ranked[0]["delivered_total_inr"])
+        st.dataframe(pd.DataFrame(ranked), hide_index=True, use_container_width=True)
+        if proc_result["lowest_tied_count"] > 1:
+            st.info("Multiple quotes share the lowest cost. No tie is broken automatically.")
+        # Prefix spreadsheet formula characters in user-controlled text before CSV export.
+        export_rows = pd.DataFrame(ranked).map(lambda x: "'" + x if isinstance(x, str) and x.lstrip().startswith(("=", "+", "-", "@")) else x)
+        st.download_button("Export ranked quote comparison", export_rows.to_csv(index=False),
+                           file_name="procurement-comparison.csv", mime="text/csv")
+    else:
+        st.warning("No comparable quotes. Enter matching current, complete quotes.")
+    if proc_result["excluded_quotes"]:
+        st.write("Not comparable")
+        st.dataframe(pd.DataFrame(proc_result["excluded_quotes"]), hide_index=True, use_container_width=True)
+    st.caption(proc_result["note"])
