@@ -1,0 +1,15 @@
+// Create as a calculated table:
+Calendar = CALENDAR(DATE(2015,1,1), DATE(2023,12,31))
+
+// Create these as separate measures:
+Matched days = SUM(MonthlyPrices[matched_days])
+Observed months = DISTINCTCOUNT(MonthlyPrices[MonthDate])
+Mean monthly retail = AVERAGE(MonthlyPrices[retail_price])
+Mean monthly wholesale = AVERAGE(MonthlyPrices[wholesale_price])
+Mean monthly price gap = AVERAGE(MonthlyPrices[retail_wholesale_gap])
+Missing months = DISTINCTCOUNT(Calendar[MonthDate]) - [Observed months]
+Hyderabad temperature C = AVERAGE(WeatherContext[temperature_c])
+Hyderabad rainfall mm = SUM(WeatherContext[precipitation_monthly_mm])
+
+// Add this calculated column to Calendar:
+MonthDate = DATE(YEAR(Calendar[Date]), MONTH(Calendar[Date]), 1)

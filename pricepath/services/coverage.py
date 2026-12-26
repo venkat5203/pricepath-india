@@ -63,7 +63,7 @@ def matchability_report(minimum_pairs: int = 30) -> dict[str, Any]:
     paired = paired_retail_wholesale(source_mode="observed")
     groups: list[dict[str, Any]] = []
     if not paired.empty:
-        for keys, group in paired.groupby(["commodity", "geography", "base_unit", "source"], dropna=False):
+        for keys, group in paired.groupby(["commodity", "geography", "base_unit", "source", "market_level"], dropna=False):
             group = group.sort_values("observed_date")
             count = int(len(group))
             groups.append({
@@ -71,11 +71,12 @@ def matchability_report(minimum_pairs: int = 30) -> dict[str, Any]:
                 "geography": str(keys[1]),
                 "base_unit": str(keys[2]),
                 "source": str(keys[3]),
+                "market_level": str(keys[4]),
                 "matched_dates": count,
                 "first_matched_date": group["observed_date"].min().date().isoformat(),
                 "last_matched_date": group["observed_date"].max().date().isoformat(),
                 "sufficient_for_exploratory_model": count >= minimum_pairs,
-                "matching_rule": "Exact commodity + geography + date + base unit + source",
+                "matching_rule": "Exact commodity + geography + date + base unit + source + market level",
             })
     groups.sort(key=lambda x: (-x["matched_dates"], x["commodity"], x["geography"]))
 
@@ -118,3 +119,27 @@ def arrivals_report(commodity: str | None = None, geography: str | None = None,
             ORDER BY observed_date DESC LIMIT ?""",
         tuple(params),
     )
+
+
+def public_source_health() -> dict[str, Any]:
+    """Public freshness summary, excluding synthetic records and internal exception text."""
+    report = source_coverage_report()
+    rows = []
+    for kind, series in (("price", report["price_series"]), ("arrivals", report["arrival_series"])):
+        for row in series:
+            if row.get("is_simulated"):
+                continue
+            source = str(row["source"])
+            age = row.get("observation_age_days")
+            if "HISTORICAL" in source:
+                status, threshold = "historical_archive", None
+            else:
+                threshold = 3 if source.startswith("DOCA") else 35 if "CEDA" in source else 7
+                status = "unknown" if age is None or age < 0 else "current" if age <= threshold else "stale"
+            rows.append({"kind": kind, "source": source, "market_level": row["market_level"],
+                         "latest_observed_date": row["latest_observed_date"],
+                         "last_retrieved_at": row["last_retrieved_at"],
+                         "observation_age_days": age, "freshness_threshold_days": threshold,
+                         "status": status, "observations": int(row["observations"])})
+    return {"status": "ok" if rows else "unavailable", "series": rows,
+            "note": "Freshness is a source-cadence indicator, not a guarantee for every item or market. Historical archives are never presented as current prices."}

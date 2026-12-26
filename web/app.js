@@ -29,6 +29,7 @@ const state = {
   assistantHistory: [],
   assistantBusy: false,
   aiAuthReady: false,
+  feedbackReady: false,
   basketItems: [],
   basketResult: null,
   basketBusy: false,
@@ -156,6 +157,7 @@ async function config() {
   state.api = String(settings.apiBaseUrl || "").replace(/\/$/, "");
   state.aiAuthReady = Boolean(settings.aiAuthReady);
   if (!state.api) throw new Error("Set PRICEPATH_API_BASE_URL in Vercel to connect the live data service.");
+  if (state.aiAuthReady) request("/health").then(data=>{state.feedbackReady=Boolean(data?.feedback_supported)}).catch(()=>{});
 }
 
 function metrics(health, stats, alerts) {
@@ -727,6 +729,7 @@ async function refreshWeeklyBriefing() {
     request("/prices?source=observed&geography=India&limit=5000", {signal: AbortSignal.timeout(30000)}).then(rows => {
       state.dailyHistory = rows || [];
       renderDailyRates();
+      refreshHouseholdBasketCatalog();
     }).catch(() => {});
     const health = await healthPromise;
     lastBriefingLoadAt = Date.now();
@@ -958,6 +961,10 @@ function renderHouseholdBasket() {
 
 function renderHouseholdBasketSummary() {
   const result = state.basketResult;
+  const valid = result?.status === "ok" && !state.basketBusy;
+  $("copyBasket").disabled = !valid;
+  $("printBasket").disabled = !valid;
+  renderBasketBudget();
   const currentTotal = result?.status === "ok" ? Number(result.current_basket_cost) : null;
   $("basketCurrentTotal").textContent = currentTotal == null ? "\u2014" : money(currentTotal);
   $("basketComparedWith").textContent = result?.status === "ok"
@@ -1024,7 +1031,7 @@ function refreshHouseholdBasketCatalog() {
     }
     state.basketInitialized = true;
   }
-  state.basketItems = state.basketItems.filter((item) => available.has(item.commodity));
+  // Preserve unavailable saved entries instead of silently removing user shopping items.
   if (!state.basketItems.length && !state.basketHasSavedList) {
     state.basketItems = DEFAULT_BASKET_ITEMS.filter((item) => available.has(item.commodity)).map((item) => ({ ...item }));
   }
@@ -1036,12 +1043,16 @@ function refreshHouseholdBasketCatalog() {
 async function calculateHouseholdBasket() {
   if (!state.basketItems.length || state.basketBusy || !state.api) return;
   state.basketBusy = true;
+  state.basketResult = null;
+  $("copyBasket").disabled = true;
+  $("printBasket").disabled = true;
+  const snapshot = JSON.stringify([state.basketItems, $("basketComparisonDays").value]);
   $("calculateBasket").disabled = true;
   $("calculateBasket").textContent = "Comparing reports\u2026";
   $("basketCoverage").textContent = "Checking matching dates, units and source records\u2026";
   try {
     const quantities = Object.fromEntries(state.basketItems.map((item) => [item.commodity, Number(item.quantity)]));
-    state.basketResult = await request("/analytics/basket", {
+    const result = await request("/analytics/basket", {
       method: "POST",
       body: JSON.stringify({
         quantities,
@@ -1050,6 +1061,7 @@ async function calculateHouseholdBasket() {
         comparison_days: Number($("basketComparisonDays").value || 7),
       }),
     });
+    if (snapshot === JSON.stringify([state.basketItems, $("basketComparisonDays").value])) state.basketResult = result;
   } catch (_error) {
     state.basketResult = null;
     $("basketCoverage").textContent = "The basket comparison service is temporarily unavailable. Your saved list is unchanged.";
@@ -1057,10 +1069,43 @@ async function calculateHouseholdBasket() {
     state.basketBusy = false;
     $("calculateBasket").textContent = "Update basket";
     renderHouseholdBasket();
+    if (snapshot !== JSON.stringify([state.basketItems, $("basketComparisonDays").value]) && state.basketItems.length) calculateHouseholdBasket();
   }
 }
 
+async function renderBasketBudget() {
+  const budget = Number($("basketBudget").value);
+  const result = state.basketResult;
+  const el = $("basketBudgetStatus");
+  if (!Number.isFinite(budget) || budget <= 0 || !result || result.status !== "ok" || state.basketBusy) {
+    el.textContent = "";
+    return;
+  }
+  const { budgetCoverage } = await import("/lib/basket-summary.js");
+  const summary = budgetCoverage(result, budget);
+  if (!summary || result !== state.basketResult || budget !== Number($("basketBudget").value)) return;
+  const remaining = summary.difference;
+  el.textContent = summary.complete
+    ? (remaining >= 0 ? money(remaining) + " below your budget" : money(-remaining) + " over your budget")
+    : "Reported subtotal only; budget coverage is incomplete because some selected prices are unavailable.";
+}
+
 function initHouseholdBasket() {
+  $("basketBudget").addEventListener("input", renderBasketBudget);
+  $("copyBasket").addEventListener("click", async () => {
+    try {
+      const { makeBasketSummary } = await import("/lib/basket-summary.js");
+      const summary = makeBasketSummary(state.basketResult, money);
+      if (!summary || state.basketBusy) return;
+      await navigator.clipboard.writeText(summary);
+      $("basketShareStatus").textContent = "Summary copied. Share it wherever you choose.";
+    } catch (_) {
+      $("basketShareStatus").textContent = "Clipboard unavailable. Use Print basket instead.";
+    }
+  });
+  $("printBasket").addEventListener("click", () => {
+    if (state.basketResult?.status === "ok" && !state.basketBusy) window.print();
+  });
   $("addBasketItem").addEventListener("click", () => {
     const commodity = $("basketItemSelect").value;
     if (!commodity || state.basketItems.some((item) => item.commodity === commodity)) return;
@@ -2009,6 +2054,38 @@ function openPriceAssistant(item) {
   window.setTimeout(() => $("priceAiInput").focus(), 80);
 }
 
+function addAnswerFeedback(message, result) {
+  if (!state.feedbackReady || !globalThis.crypto?.randomUUID) return;
+  const voteId = crypto.randomUUID();
+  const mode = result.aiAvailable ? "ai" : result.mode === "historical_analysis" ? "history" : "evidence";
+  const group = document.createElement("div");
+  group.className = "ai-feedback";
+  group.setAttribute("aria-label","Optional answer feedback");
+  const status = document.createElement("span");
+  status.setAttribute("role","status");
+  const choices = [["helpful","Helpful"],["not_helpful","Not helpful"],["unsupported_cause","Unsupported explanation"]];
+  const buttons = choices.map(([rating,label])=>{
+    const b=document.createElement("button");b.type="button";b.textContent=label;
+    b.addEventListener("click",async()=>{
+      buttons.forEach(x=>x.disabled=true);
+      try {
+        const response=await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({vote_id:voteId,mode,rating})});
+        if(!response.ok) throw Error("Feedback unavailable");
+        const data=await response.json();
+        if(!["recorded","duplicate"].includes(data.status)) throw Error("Feedback unavailable");
+        status.textContent="Feedback received. Thank you.";
+      } catch {
+        status.textContent="Feedback could not be saved. Try again later.";
+        buttons.forEach(x=>x.disabled=false);
+      }
+    });
+    group.append(b); return b;
+  });
+  group.append(status);
+  message.append(group);
+}
+
+
 async function sendPriceQuestion(question) {
   const textValue = String(question || "").trim();
   if (!textValue || (!state.assistantItem && !state.assistantLocation) || state.assistantBusy) return;
@@ -2049,7 +2126,7 @@ async function sendPriceQuestion(question) {
     const answer = result.answer || result.explanation || "The available reports do not provide enough evidence to answer that yet.";
     const verificationRequired = result.gatewayError === "customer_verification_required";
     if (verificationRequired) {
-      const activation = "\n\nTo activate model answers, the Vercel team needs a valid payment method on file to unlock its included AI Gateway credits. Daily Basket is not purchasing credits or enabling automatic top-ups. Once the team verification is complete, ask this question again.";
+      const activation = "\n\nThe model provider requires account verification. No payment or subscription has been activated. Check the evidence-based answer for now.";
       addAssistantMessage("assistant", answer + activation, [
         ...(result.sources || []),
         { label: "Open Vercel AI Gateway", url: "https://vercel.com/ai-gateway" },
@@ -2071,6 +2148,7 @@ async function sendPriceQuestion(question) {
         const caption=document.createElement("small"); caption.textContent=`${points[0].date} to ${points.at(-1).date} | Rs ${lo} to ${hi}/${result.chart.unit} | ${points.length} reported dates`;
         message.append(svg,caption);
       }
+      addAnswerFeedback(message, result);
       $("priceAiStatus").textContent = result.aiAvailable
         ? "AI explanation · " + String(result.model || "connected model")
         : "Evidence-based fallback · " + String(result.mode || "AI unavailable").replaceAll("_", " ");
@@ -2137,8 +2215,9 @@ let themeRefreshTimer = null;
 let cachedWeather = null;
 
 async function resolveAutomaticTheme() {
-  if ($("themeMode").value !== "auto") return;
+  if (!["auto", "auto-weather"].includes($("themeMode").value)) return;
   const fallback = localTimeTheme();
+  if ($("themeMode").value === "auto") { cachedWeather = null; setTheme(fallback, "Auto - local time"); return; }
   setTheme(fallback, "Auto · checking local weather");
   let geo = null;
   try {
@@ -2195,7 +2274,7 @@ async function resolveAutomaticTheme() {
   const weatherText = weather
     ? Math.round(Number(weather.temperature)) + "°C · " + weatherLabel(weather.code)
     : (fallback === "dark" ? "night-time" : "daytime");
-  if ($("themeMode").value === "auto") setTheme(theme, "Auto · " + weatherText);
+  if ($("themeMode").value === "auto-weather") setTheme(theme, "Auto · " + weatherText);
 }
 
 function applyThemePreference() {
@@ -2207,7 +2286,7 @@ function applyThemePreference() {
   }
   resolveAutomaticTheme();
   themeRefreshTimer = window.setInterval(() => {
-    if (!document.hidden && $("themeMode").value === "auto") resolveAutomaticTheme();
+    if (!document.hidden && ["auto", "auto-weather"].includes($("themeMode").value)) resolveAutomaticTheme();
   }, 90 * 60 * 1000);
 }
 
@@ -2215,7 +2294,7 @@ function initTheme() {
   const select = $("themeMode");
   let stored = "auto";
   try { stored = localStorage.getItem("rateora_theme_mode") || localStorage.getItem("pricepath_theme_mode") || "auto"; } catch (_error) {}
-  if (!["auto", "light", "dark"].includes(stored)) stored = "auto";
+  if (!["auto", "auto-weather", "light", "dark"].includes(stored)) stored = "auto";
   select.value = stored;
   select.addEventListener("change", () => {
     try { localStorage.setItem("rateora_theme_mode", select.value); } catch (_error) {}
@@ -2266,3 +2345,16 @@ loadNonvegRates();
 loadVegetableMarketRates();
 
 loadProduceImageManifest(); // load credited product photos
+
+const offlineNotice = document.getElementById("offlineNotice");
+function updateConnectionNotice() {
+  if (offlineNotice) offlineNotice.hidden = navigator.onLine;
+}
+window.addEventListener("online", updateConnectionNotice);
+window.addEventListener("offline", updateConnectionNotice);
+updateConnectionNotice();
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {
+    // Online app remains usable if the optional offline fallback cannot install.
+  });
+}

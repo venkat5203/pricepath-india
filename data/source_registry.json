@@ -25,6 +25,34 @@
       "frequency": "monthly",
       "coverage": "Group/subgroup CPI from January 2013 and item CPI from January 2014; API signup and token required",
       "notes": "Planned connector; not called by this first release."
+    },
+    {
+      "source_id": "IDP_DOCA_HISTORICAL",
+      "publisher": "India Data Portal; underlying source Department of Consumer Affairs, Government of India",
+      "base_url": "https://ckandev.indiadataportal.com",
+      "retail_resource_id": "45f8c494-03d2-46b5-aa1a-a5e3656c3da6",
+      "state_wholesale_resource_id": "e6b8a69f-2701-4017-b24a-d16614c62000",
+      "frequency": "daily historical observations",
+      "coverage": "Retail 2015-2023 and state-level wholesale 2015-2024 according to portal metadata; actual rows and matched overlap must be verified after ingestion",
+      "license": "Open Data Commons Attribution License as shown on resource metadata",
+      "notes": "Historical backfill for model development and backtesting. Price unit is absent from source field dictionary; unit mapping is explicitly curated from the current DoCA daily report and unknown items are retained with unit_unverified status. Not a live feed."
+    },
+    {
+      "source_id": "NASA_POWER_WEATHER_CONTEXT",
+      "publisher": "NASA POWER",
+      "documentation": "https://power.larc.nasa.gov/docs/services/api/temporal/monthly/",
+      "api_url": "https://power.larc.nasa.gov/api/temporal/monthly/point",
+      "frequency": "monthly",
+      "coverage": "explicit point/grid context, Hyderabad public city reference",
+      "notes": "Temperature T2M C and PRECTOTCORR mm/day. Not statewide weather or causal attribution; annual aggregates and fill values excluded."
+    },
+    {
+      "source_id": "WORLD_BANK_GLOBAL_CRUDE_CONTEXT",
+      "publisher": "World Bank Prospects Group",
+      "documentation": "https://www.worldbank.org/en/research/commodity-markets",
+      "frequency": "monthly",
+      "coverage": "Global average crude oil, nominal USD/barrel",
+      "notes": "Not a Hyderabad diesel or freight quote. No FX conversion or causal attribution; preserve blanks."
     }
   ]
 }

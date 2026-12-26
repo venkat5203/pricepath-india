@@ -61,6 +61,7 @@ class Settings:
         if origin.strip()
     )
     api_write_token: str = os.getenv("API_WRITE_TOKEN", "").strip()
+    ai_daily_request_limit: int = int(os.getenv("AI_DAILY_REQUEST_LIMIT", "200"))
 
 
 settings = Settings()

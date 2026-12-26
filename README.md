@@ -324,3 +324,33 @@ This project code is intended as a portfolio/research scaffold. Check each sourc
 - CEDA API keys are stored only in the Render service environment as `CEDA_API_KEY`; they are never sent to Vercel or browser code.
 
 The production integration was verified against the public legacy CEDA API on 9 December 2026. Its live response uses `census_state_id`, `census_state_name`, `commodity_disp_name`, `p_modal`, `p_min`, `p_max` and `qty`; the connector maps these fields explicitly. A sampled Telangana onion query returned data through 30 October 2025, so CEDA observations must be presented as the latest available historical data—not as real-time prices. Check `/sources/runs`, `/analytics/coverage` and `/analytics/matchability` after every sync to verify the latest upstream date and matchable series.
+
+## Historical research workbench (recovered from PRICEPATH v0.4.0)
+
+The new research routes are separate from the shopper price cards. Use a local
+SQLite database for historical backfill until source capacity and unit mappings
+are verified. The first case study targets Telangana onion prices.
+
+```powershell
+$env:DATABASE_URL=""
+$env:DATABASE_PATH="./data/research.db"
+$env:AUTO_SYNC_ON_START="false"
+$env:SEED_DEMO_DATA="false"
+python -m pricepath.cli backfill-idp --state Telangana
+python -m pricepath.cli export-powerbi --output ./exports
+python -m uvicorn pricepath.api:app --host 127.0.0.1 --port 8000
+```
+
+Run Streamlit with the same API URL to open the advanced research panel, or call:
+- `GET /analytics/nardl?commodity=Onion&geography=Telangana`
+- `GET /analytics/recovery?commodity=Onion&geography=Telangana`
+
+NARDL requires at least 60 continuous monthly observations in a single matched
+source, market level and unit. A missing month, incomparable series or invalid
+price is not silently imputed. India Data Portal resources do not publish a unit
+column; the current commodity mapping is provisional, not publication validation.
+See [methodology](docs/NARDL_METHODOLOGY.md) and [case-study template](docs/FIRST_CASE_STUDY_TEMPLATE.md).
+
+**Recovery correction (2026-12-25):** Current IDP datastore field metadata reports retail Rs/Kg and state wholesale Rs/Qtl. Wholesale mass prices are divided by 100 before matching; unknown, non-kg, or missing/conflicting unit metadata is excluded. This supersedes any older unit-mapping guidance above. Commodity-specific historical units still require independent verification before publication.
+
+The classical PSS bounds test uses nonrobust covariance with the tabulated asymptotic reference distribution; HAC covariance is retained for the symmetry Wald tests. An explicit sample range does not fill missing months, and the requested range remains visible in the result.
