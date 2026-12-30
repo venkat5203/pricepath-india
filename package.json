@@ -1,0 +1,11 @@
+{
+  "name": "daily-basket-verification",
+  "private": true,
+  "scripts": {
+    "test": "node --experimental-test-module-mocks --test tests-js/*.test.mjs",
+    "test:browser": "node tests-js/browser-smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

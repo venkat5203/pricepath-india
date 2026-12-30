@@ -5,11 +5,11 @@ import json
 import logging
 import secrets
 import time
-from datetime import date
+from datetime import date, datetime, timezone, timedelta
 from contextlib import asynccontextmanager
 from threading import Lock
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import uuid4, UUID
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, Response
 import httpx
@@ -20,6 +20,10 @@ from pricepath.config import settings
 from pricepath.db import connect, fetch_all, init_db, utc_now
 from pricepath.pipeline import generate_price_alerts, run_sync
 from pricepath.services.explainer import explain_with_ai
+from pricepath.services.quota import consume_explanation_quota
+from pricepath.services.feedback import record_feedback
+from pricepath.services.sync_slot import acquire_sync_slot, release_sync_slot, latest_slot_id, slot_state
+from pricepath.services.econometrics import analyze_price_recovery, estimate_nardl
 from pricepath.services.weekly import build_weekly_briefing
 from pricepath.services.coverage import arrivals_report, matchability_report, source_coverage_report
 from pricepath.services.analytics import (
@@ -54,6 +58,12 @@ class BasketRequest(BaseModel):
     comparison_days: int = Field(default=30, ge=7, le=730)
 
 
+class FeedbackRequest(BaseModel):
+    vote_id: UUID
+    mode: Literal["ai", "evidence", "history"]
+    rating: Literal["helpful", "not_helpful", "unsupported_cause"]
+
+
 class ExternalExplainRequest(BaseModel):
     source_kind: Literal["poultry", "hood", "hood-vegetable", "agmarknet-rbz", "agmarknet-market"]
     commodity: str = Field(min_length=1, max_length=100)
@@ -72,10 +82,19 @@ class ExternalExplainRequest(BaseModel):
 
 
 _sync_lock = Lock()
-_ask_rate_lock = Lock()
-_ask_requests: dict[str, list[float]] = {}
-_last_manual_sync_at: float | None = None
-_MANUAL_SYNC_COOLDOWN_SECONDS = 600
+def _consume_explanation_budget(client_key: str) -> None:
+    # A bridge secret salts the per-day client digest. When no bridge is configured,
+    # conservatively share a single client bucket instead of storing raw addresses.
+    secret = getattr(settings, "ai_explain_bridge_token", "")
+    client = client_key if secret else "unconfigured"
+    try:
+        ok = consume_explanation_quota(client, secret, daily_limit=getattr(settings, "ai_daily_request_limit", 200))
+    except Exception:
+        logger.exception("AI quota service unavailable")
+        raise HTTPException(status_code=503, detail="Explanation quota temporarily unavailable; try again later.")
+    if not ok:
+        raise HTTPException(status_code=429, detail="Explanation request quota reached. Please try again later.")
+
 _weekly_brief_cache: dict[int, dict[str, Any]] = {}
 _weekly_brief_cache_at: dict[int, float] = {}
 _weekly_brief_lock = Lock()
@@ -98,7 +117,12 @@ def _run_manual_sync(sync_id: str) -> None:
     finally:
         _weekly_brief_cache.clear()
         _weekly_brief_cache_at.clear()
-        _sync_lock.release()
+        try:
+            release_sync_slot(sync_id)
+        except Exception:
+            logger.exception("Could not release refresh slot; it expires automatically")
+        finally:
+            _sync_lock.release()
 
 
 @asynccontextmanager
@@ -124,22 +148,30 @@ async def lifespan(app: FastAPI):
 async def _scheduled_sync() -> None:
     while True:
         if _sync_lock.acquire(blocking=False):
+            sync_id = uuid4().hex
             try:
-                await asyncio.to_thread(run_sync, sync_id=uuid4().hex)
+                status = await asyncio.to_thread(acquire_sync_slot, sync_id)
             except Exception:
-                logger.exception("Scheduled source sync failed")
-            finally:
-                _weekly_brief_cache.clear()
-                _weekly_brief_cache_at.clear()
+                logger.exception("Could not acquire scheduled refresh slot")
                 _sync_lock.release()
+            else:
+                if status == "acquired":
+                    # The worker owns both locks until its actual thread finishes,
+                    # even if cancellation interrupts the awaiting scheduler.
+                    await asyncio.to_thread(_run_manual_sync, sync_id)
+                else:
+                    _sync_lock.release()
+                    logger.info("Scheduled refresh skipped: %s", status)
         else:
             logger.info("Scheduled sync skipped because another source sync is already running")
         await asyncio.sleep(max(settings.sync_interval_seconds, 900))
 
 
 def require_write_token(x_pricepath_write_token: str | None = Header(default=None)) -> None:
-    """Protect mutating endpoints when a deployment write token is configured."""
+    """Protect mutating endpoints; fail closed on hosted database deployments."""
     expected = settings.api_write_token
+    if not expected and getattr(settings, "database_url", ""):
+        raise HTTPException(status_code=503, detail="Administrative actions are not configured.")
     if expected and not secrets.compare_digest(x_pricepath_write_token or "", expected):
         raise HTTPException(status_code=401, detail="A valid PRICEPATH write token is required.")
 
@@ -171,7 +203,7 @@ def health() -> dict[str, Any]:
     return {"status": "ok", "observations": total, "market_arrivals": arrivals,
             "project": "PRICEPATH India", "version": "0.7.0",
             "database": "postgresql" if settings.database_url else "sqlite",
-            "ceda_api_mode": ceda_api_mode, "ai_mode": ai_mode}
+            "ceda_api_mode": ceda_api_mode, "ai_mode": ai_mode, "feedback_supported": bool(getattr(settings, "ai_explain_bridge_token", ""))}
 
 
 @app.get("/market-prices/rythu-bazaar")
@@ -307,6 +339,12 @@ def analytics_coverage() -> dict[str, Any]:
     return source_coverage_report()
 
 
+@app.get("/sources/status")
+def public_source_status() -> dict[str, Any]:
+    from pricepath.services.coverage import public_source_health
+    return public_source_health()
+
+
 @app.get("/analytics/matchability")
 def analytics_matchability(minimum_pairs: int = 30) -> dict[str, Any]:
     return matchability_report(minimum_pairs=min(max(minimum_pairs, 5), 500))
@@ -326,6 +364,30 @@ def analytics_spreads(source: str = "observed") -> list[dict[str, Any]]:
 @app.get("/analytics/asymmetry")
 def analytics_asymmetry(commodity: str, geography: str, source: str = "observed") -> dict[str, Any]:
     return estimate_asymmetric_pass_through(commodity, geography, source_mode=source)
+
+
+@app.get("/analytics/nardl")
+def analytics_nardl(commodity: str, geography: str, source: Literal["observed", "simulated"] = "observed",
+                    minimum_months: int = 60, maximum_lag: int = 3,
+                    start_month: str | None = None, end_month: str | None = None) -> dict[str, Any]:
+    return estimate_nardl(commodity, geography, source_mode=source,
+                          minimum_months=min(max(minimum_months, 60), 240),
+                          maximum_lag=min(max(maximum_lag, 1), 4),
+                          start_month=start_month, end_month=end_month)
+
+
+@app.get("/analytics/recovery")
+def analytics_recovery(commodity: str, geography: str, source: Literal["observed", "simulated"] = "observed",
+                       wholesale_drop_threshold_pct: float = 5.0,
+                       lookback_months: int = 3, forward_months: int = 3,
+                       start_month: str | None = None, end_month: str | None = None) -> dict[str, Any]:
+    return analyze_price_recovery(
+        commodity, geography, source_mode=source,
+        wholesale_drop_threshold_pct=min(max(wholesale_drop_threshold_pct, 1.0), 50.0),
+        lookback_months=min(max(lookback_months, 2), 12),
+        forward_months=min(max(forward_months, 1), 6),
+        start_month=start_month, end_month=end_month,
+    )
 
 
 @app.get("/analytics/explain")
@@ -357,13 +419,7 @@ def analytics_explain(
         if forwarded_for.strip()
         else request.client.host if request.client else "unknown"
     )
-    now = time.monotonic()
-    with _ask_rate_lock:
-        recent = [stamp for stamp in _ask_requests.get(client_key, []) if now - stamp < 60]
-        if len(recent) >= 8:
-            raise HTTPException(status_code=429, detail="Please wait a moment before asking another price question.")
-        recent.append(now)
-        _ask_requests[client_key] = recent
+    _consume_explanation_budget(client_key)
 
     summaries = series_summaries(source_mode=source)
     candidates = [
@@ -583,6 +639,25 @@ def analytics_explain(
     return answer
 
 
+@app.get("/analytics/feedback-summary", dependencies=[Depends(require_write_token)])
+def feedback_summary() -> dict[str, Any]:
+    rows = fetch_all("SELECT mode, rating, COUNT(*) AS votes FROM feedback_votes GROUP BY mode, rating ORDER BY mode, rating")
+    return {"rows": rows, "note": "Voluntary, anonymous structured feedback; not representative or proof of answer correctness."}
+
+
+@app.post("/analytics/feedback")
+def feedback(request: FeedbackRequest, x_pricepath_ai_bridge_token: str | None = Header(default=None)) -> dict[str, Any]:
+    expected = getattr(settings, "ai_explain_bridge_token", "")
+    if not expected or not secrets.compare_digest(x_pricepath_ai_bridge_token or "", expected):
+        raise HTTPException(status_code=401, detail="A valid service token is required.")
+    if request.vote_id.version != 4:
+        raise HTTPException(status_code=422, detail="Invalid anonymous vote ID.")
+    result = record_feedback(str(request.vote_id), request.mode, request.rating)
+    if result == "limited":
+        raise HTTPException(status_code=429, detail="Feedback limit reached.")
+    return {"status": result}
+
+
 @app.post("/analytics/explain-external")
 def analytics_explain_external(
     payload: ExternalExplainRequest,
@@ -600,13 +675,7 @@ def analytics_explain_external(
         if forwarded_for.strip()
         else request.client.host if request.client else "unknown"
     )
-    now = time.monotonic()
-    with _ask_rate_lock:
-        recent = [stamp for stamp in _ask_requests.get(client_key, []) if now - stamp < 60]
-        if len(recent) >= 8:
-            raise HTTPException(status_code=429, detail="Please wait before asking another price question.")
-        recent.append(now)
-        _ask_requests[client_key] = recent
+    _consume_explanation_budget(client_key)
 
     try:
         report_date = date.fromisoformat(payload.report_date)
@@ -667,7 +736,8 @@ def analytics_explain_external(
 @app.post("/analytics/basket")
 def analytics_basket(request: BasketRequest) -> dict[str, Any]:
     return household_basket_impact(request.quantities, request.geography,
-                                   source_mode=request.source, comparison_days=request.comparison_days)
+                                   source_mode=request.source, comparison_days=request.comparison_days,
+                                   as_of_date=datetime.now(timezone(timedelta(hours=5, minutes=30))).date().isoformat() if request.source == "observed" else None)
 
 
 def _expected_sync_sources() -> list[str]:
@@ -683,22 +753,28 @@ def _expected_sync_sources() -> list[str]:
 
 @app.post("/sync", status_code=202)
 def sync(background_tasks: BackgroundTasks) -> dict[str, Any]:
-    """Queue a public-data refresh with a process lock and cooldown."""
-    global _last_manual_sync_at
-    now = time.monotonic()
+    """Queue a public-data refresh with a distributed lease and cooldown."""
     if not _sync_lock.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="A source sync is already running. Follow its progress in the source activity panel.")
-    if _last_manual_sync_at is not None:
-        remaining = int(_MANUAL_SYNC_COOLDOWN_SECONDS - (now - _last_manual_sync_at))
-        if remaining > 0:
-            _sync_lock.release()
-            raise HTTPException(status_code=429, detail=f"A source check was started recently. Try again in about {remaining} seconds.")
-    _last_manual_sync_at = now
     sync_id = uuid4().hex
+    try:
+        status = acquire_sync_slot(sync_id)
+    except Exception:
+        _sync_lock.release()
+        logger.exception("Shared refresh slot unavailable")
+        raise HTTPException(status_code=503, detail="Source refresh temporarily unavailable.")
+    if status != "acquired":
+        _sync_lock.release()
+        if status == "running":
+            raise HTTPException(status_code=409, detail="A source sync is already running.")
+        raise HTTPException(status_code=429, detail="A source check started recently. Try again in about ten minutes.")
     try:
         background_tasks.add_task(_run_manual_sync, sync_id)
     except Exception:
-        _sync_lock.release()
+        try:
+            release_sync_slot(sync_id)
+        finally:
+            _sync_lock.release()
         raise
     return {
         "sync_id": sync_id,
@@ -709,16 +785,40 @@ def sync(background_tasks: BackgroundTasks) -> dict[str, Any]:
     }
 
 
+def _public_source_error(error: Any) -> str:
+    """Never expose arbitrary exception strings, URLs or query credentials."""
+    if not error:
+        return ""
+    text = str(error).casefold()
+    if "timeout" in text or "timed out" in text:
+        return "Upstream timeout"
+    if "429" in text or "rate limit" in text:
+        return "Publisher rate limit"
+    if "401" in text or "403" in text:
+        return "Publisher authorization unavailable"
+    return "Source request failed; details available in private operational logs."
+
+
+def _public_source_details(row: dict[str, Any]) -> dict[str, Any]:
+    try:
+        details = json.loads(row.get("details_json") or "{}")
+        if not isinstance(details, dict):
+            details = {}
+    except (TypeError, ValueError):
+        details = {}
+    allowed = {key: details[key] for key in ("sync_id", "first_observed_date", "last_observed_date", "duration_ms") if key in details}
+    if details.get("message"):
+        allowed["message"] = "Source reported a status update."
+    return allowed
+
+
 @app.get("/sync/status/{sync_id}")
 def sync_status(sync_id: str) -> dict[str, Any]:
     """Return each source's current state for one sync ID."""
     rows = fetch_all("SELECT * FROM source_runs ORDER BY id DESC LIMIT 200")
     matched: list[dict[str, Any]] = []
     for row in rows:
-        try:
-            details = json.loads(row.get("details_json") or "{}")
-        except (TypeError, ValueError):
-            details = {}
+        details = _public_source_details(row)
         if details.get("sync_id") != sync_id:
             continue
         matched.append({
@@ -729,7 +829,7 @@ def sync_status(sync_id: str) -> dict[str, Any]:
             "finished_at": row["finished_at"],
             "records_received": row["records_received"],
             "records_saved": row["records_saved"],
-            "error_message": row["error_message"],
+            "error_message": _public_source_error(row["error_message"]),
             "first_observed_date": details.get("first_observed_date"),
             "last_observed_date": details.get("last_observed_date"),
             "duration_ms": details.get("duration_ms"),
@@ -745,10 +845,15 @@ def sync_status(sync_id: str) -> dict[str, Any]:
         status = "complete_with_errors" if any(
             item["status"] == "failed" for item in ordered
         ) else "complete"
-    elif ordered:
-        status = "running"
     else:
-        status = "queued"
+        lease = slot_state(sync_id)
+        # An interrupted worker may fail before all source-run rows were written.
+        if lease == "interrupted":
+            status = "complete_with_errors"
+        elif ordered:
+            status = "running"
+        else:
+            status = "queued"
     return {
         "sync_id": sync_id,
         "status": status,
@@ -763,6 +868,9 @@ def sync_status(sync_id: str) -> dict[str, Any]:
 @app.get("/sync/latest")
 def latest_sync_status() -> dict[str, Any]:
     """Return the newest known refresh so schedulers can attach to an existing run."""
+    sync_id = latest_slot_id()
+    if sync_id:
+        return sync_status(sync_id)
     rows = fetch_all(
         "SELECT details_json FROM source_runs ORDER BY id DESC LIMIT 200"
     )
@@ -850,12 +958,15 @@ def metrics() -> dict[str, Any]:
 
 @app.get("/sources/runs")
 def source_runs(limit: int = 50) -> list[dict[str, Any]]:
-    return fetch_all("SELECT * FROM source_runs ORDER BY id DESC LIMIT ?", (min(max(limit, 1), 200),))
+    rows = fetch_all("SELECT * FROM source_runs ORDER BY id DESC LIMIT ?", (min(max(limit, 1), 200),))
+    return [{**row, "error_message": _public_source_error(row.get("error_message")),
+             "details_json": json.dumps(_public_source_details(row))} for row in rows]
 
 
 @app.get("/quality/issues")
 def quality_issues(limit: int = 100) -> list[dict[str, Any]]:
-    return fetch_all("SELECT * FROM data_quality_issues ORDER BY id DESC LIMIT ?", (min(max(limit, 1), 500),))
+    rows = fetch_all("SELECT * FROM data_quality_issues ORDER BY id DESC LIMIT ?", (min(max(limit, 1), 500),))
+    return [{**row, "description": "Quality issue recorded; detailed diagnostics are private."} for row in rows]
 
 @app.get("/analytics/smart-deals")
 def analytics_smart_deals():

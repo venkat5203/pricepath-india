@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -89,6 +90,30 @@ CREATE TABLE IF NOT EXISTS alerts (
     status TEXT NOT NULL DEFAULT 'open'
 );
 
+CREATE TABLE IF NOT EXISTS feedback_votes (
+    vote_id TEXT PRIMARY KEY,
+    day BIGINT NOT NULL,
+    mode TEXT NOT NULL,
+    rating TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_day ON feedback_votes(day);
+CREATE TABLE IF NOT EXISTS feedback_daily_limits (
+    day BIGINT PRIMARY KEY,
+    vote_count INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_control (
+    scope TEXT PRIMARY KEY,
+    sync_id TEXT NOT NULL,
+    last_started_at BIGINT NOT NULL,
+    lease_until BIGINT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS ai_request_buckets (
+    bucket TEXT PRIMARY KEY,
+    request_count INTEGER NOT NULL,
+    expires_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_buckets_expiry ON ai_request_buckets(expires_at);
 CREATE TABLE IF NOT EXISTS actions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL,
@@ -152,6 +177,7 @@ def connect():
 
     conn = sqlite3.connect(database_path(), timeout=30)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
     try:
         yield conn
         conn.commit()
@@ -171,7 +197,9 @@ def init_db() -> None:
             for statement in postgres_schema.split(";"):
                 if statement.strip():
                     conn.execute(statement)
-            # PostgreSQL uses the same columns as the local SQLite schema.
+            # Forward-only migration for databases created before the simulation flag.
+            conn.execute("ALTER TABLE alerts ADD COLUMN IF NOT EXISTS is_simulated INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE actions ADD COLUMN IF NOT EXISTS is_simulated INTEGER NOT NULL DEFAULT 0")
             return
 
         conn.executescript(SCHEMA)
@@ -207,7 +235,7 @@ def insert_observations(records: Iterable[dict[str, Any]]) -> tuple[int, int]:
                 continue
             try:
                 price = float(record["price_value"])
-                if price <= 0:
+                if not math.isfinite(price) or price <= 0:
                     raise ValueError("price must be positive")
                 # Reject implausible dates rather than silently storing malformed data.
                 datetime.strptime(str(record["observed_date"]), "%Y-%m-%d")
@@ -228,6 +256,13 @@ def insert_observations(records: Iterable[dict[str, Any]]) -> tuple[int, int]:
                    ON CONFLICT(source, source_record_id) DO UPDATE SET
                      observed_date=excluded.observed_date,
                      price_value=excluded.price_value,
+                     commodity=excluded.commodity,
+                     geography=excluded.geography,
+                     price_type=excluded.price_type,
+                     base_unit=excluded.base_unit,
+                     source_unit=excluded.source_unit,
+                     market_level=excluded.market_level,
+                     is_simulated=excluded.is_simulated,
                      retrieved_at=excluded.retrieved_at,
                      quality_status=excluded.quality_status,
                      quality_notes=excluded.quality_notes,
@@ -274,7 +309,7 @@ def insert_market_arrivals(records: Iterable[dict[str, Any]]) -> tuple[int, int]
                 continue
             try:
                 quantity = float(record["quantity_value"])
-                if quantity <= 0:
+                if not math.isfinite(quantity) or quantity <= 0:
                     raise ValueError("arrival quantity must be positive")
                 datetime.strptime(str(record["observed_date"]), "%Y-%m-%d")
             except (TypeError, ValueError) as exc:
@@ -293,6 +328,10 @@ def insert_market_arrivals(records: Iterable[dict[str, Any]]) -> tuple[int, int]
                    ON CONFLICT(source, source_record_id) DO UPDATE SET
                      observed_date=excluded.observed_date,
                      quantity_value=excluded.quantity_value,
+                     commodity=excluded.commodity,
+                     geography=excluded.geography,
+                     market_level=excluded.market_level,
+                     is_simulated=excluded.is_simulated,
                      source_unit=excluded.source_unit,
                      retrieved_at=excluded.retrieved_at,
                      metadata_json=excluded.metadata_json""",
@@ -377,8 +416,8 @@ def create_alert(
     with connect() as conn:
         existing = conn.execute(
             """SELECT id FROM alerts WHERE commodity=? AND geography=? AND code=? AND status='open'
-               AND created_at >= ? ORDER BY id DESC LIMIT 1""",
-            (commodity, geography, code, (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()),
+               AND is_simulated=? AND created_at >= ? ORDER BY id DESC LIMIT 1""",
+            (commodity, geography, code, int(is_simulated), (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()),
         ).fetchone()
         if existing:
             return int(existing["id"])

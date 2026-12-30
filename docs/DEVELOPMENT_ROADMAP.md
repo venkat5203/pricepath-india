@@ -83,3 +83,12 @@ RATEORA is an everyday food-price information product for Indian households. It 
 3. Shareable basket summary and local basket coverage after comparable city-level histories exist.
 4. Privacy, accessibility, browser automation, monitoring and public-launch readiness.
 5. Select and clear a permanent product name, then update the identity once rather than repeatedly rebranding.
+
+## Research workbench recovery — 2026-12-25
+- Recovered v0.4.0 research modules, tests, and CLI on the current RATEORA codebase.
+- Reinstated exact source + market level + unit matching and fail-closed NARDL continuity.
+- Validated IDP price field metadata and corrected wholesale quintal conversion; non-mass/unverified units excluded.
+- Backfilled Telangana onion, exported observed data, and estimated the explicit continuous pre-gap window.
+- Added optional research dashboard and date-range API/CLI, preserving the consumer app.
+- See [the exploratory case study](TELANGANA_ONION_CASE_STUDY.md).
+- Still open: independent historical-unit verification, robustness and structural break tests, Power BI .pbix, weather/fuel/supply evidence, fish/local expansion, AI live validation, monitoring, accessibility/mobile E2E, legal/trademark review and domain choice. No production deployment or purchase was made during recovery.

@@ -5,6 +5,7 @@ from pricepath import api
 
 
 def test_sync_status_explains_running_and_finished_sources(monkeypatch):
+    monkeypatch.setattr(api, "slot_state", lambda sync_id: None)
     rows = [
         {
             "id": 14,
@@ -85,6 +86,7 @@ def test_sync_status_reports_complete_with_source_errors(monkeypatch):
 
 
 def test_latest_sync_status_returns_the_most_recent_group(monkeypatch):
+    monkeypatch.setattr(api, "latest_slot_id", lambda: None)
     rows = [
         {"details_json": json.dumps({"sync_id": "latest-run"})},
         {"details_json": json.dumps({"sync_id": "older-run"})},
@@ -98,6 +100,7 @@ def test_latest_sync_status_returns_the_most_recent_group(monkeypatch):
 
 
 def test_latest_sync_status_is_idle_without_prior_runs(monkeypatch):
+    monkeypatch.setattr(api, "latest_slot_id", lambda: None)
     monkeypatch.setattr(api, "fetch_all", lambda query: [])
     monkeypatch.setattr(api, "settings", SimpleNamespace(
         ceda_enabled=False,
@@ -121,7 +124,8 @@ def test_sync_endpoint_returns_immediately_and_schedules_worker(monkeypatch):
     ))
     monkeypatch.setattr(api, "run_sync", lambda sync_id=None: calls.append(sync_id))
     background_tasks = BackgroundTasks()
-    monkeypatch.setattr(api, "_last_manual_sync_at", None)
+    monkeypatch.setattr(api, "acquire_sync_slot", lambda sync_id: "acquired")
+    monkeypatch.setattr(api, "release_sync_slot", lambda sync_id: None)
 
     result = api.sync(background_tasks)
 

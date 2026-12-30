@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sources, data use and corrections | Daily Basket</title>
+<link rel="icon" href="/assets/rateora-mark.svg"><style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif;--accent:#1d6e57}
+body{margin:0;background:#f7f6f0;color:#172c24}main{max-width:900px;margin:auto;padding:24px 20px 48px}a{color:#12634b}
+header{display:flex;gap:10px;align-items:center;margin-bottom:36px}header img{width:42px;height:42px}header a{font-weight:700}
+section{margin:24px 0;padding:22px;border:1px solid #d4ddd3;border-radius:14px;background:white}h1{font-size:clamp(26px,5vw,42px);line-height:1.1}h2{font-size:21px}p,li{line-height:1.65}
+.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:12px 10px;text-align:left;border-bottom:1px solid #d4ddd3;vertical-align:top}
+.status{font-weight:700}.current{color:#146247}.stale{color:#a04a1c}.historical_archive{color:#51635a}
+a:focus-visible,button:focus-visible{outline:3px solid #e6a72c;outline-offset:3px}button{border:1px solid #267258;border-radius:8px;padding:10px 14px;background:#e3f0e8;color:#174531;cursor:pointer;font:inherit}
+@media(prefers-color-scheme:dark){body{background:#14231d;color:#eaf3ed}section{background:#1b2d25;border-color:#3e5648}a{color:#a7e3c5}.current{color:#a7e3c5}.stale{color:#ffd1a8}.historical_archive{color:#d0e0d5}th,td{border-color:#3e5648}}
+</style></head>
+<body><main><header><img src="/assets/rateora-mark.svg" alt=""><a href="/">Back to Daily Basket</a></header>
+<h1>Sources, data use and corrections</h1>
+<p>Daily Basket is an independent food-price information and research project. Prices are reported observations, not guaranteed shop offers.</p>
+<section aria-labelledby="statusTitle"><h2 id="statusTitle">Source status</h2>
+<p id="statusMessage" role="status">Checking published observation coverage…</p>
+<button id="refreshStatus" type="button">Check again</button>
+<div class="table-wrap"><table><thead><tr><th>Source / market level</th><th>Latest observation</th><th>Last retrieved</th><th>Freshness</th></tr></thead><tbody id="sourceRows"></tbody></table></div>
+<p>Source groups may contain multiple markets or commodities. The date on each card remains the relevant date for its specific price.</p></section>
+<section><h2>Methodology and source links</h2><ul>
+<li><a href="https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx">Department of Consumer Affairs</a>: reported national retail averages, with a separately labelled wholesale report.</li>
+<li><a href="https://agmarknet.gov.in/">AGMARKNET</a> and <a href="https://ceda.ashoka.edu.in/api-terms-conditions/">CEDA Agri Market Data terms</a>: mandi references, not local shop quotations; CEDA data is used for non-commercial research.</li>
+<li><a href="https://fmpisnfdb.in/prices/dashboard">NFDB fish price dashboard</a>: separate dated fish-market information; no inferred city average.</li>
+<li><a href="https://github.com/venkat5203/pricepath-india">Research project</a>: historical models are exploratory and distinguish archival prices, source units and simulated data.</li>
+</ul><p>Prices with incompatible units, locations or market levels are not treated as like-for-like. Missing observations are not silently imputed.</p></section>
+<section><h2>Data use and privacy</h2>
+<p>The basket list and appearance preferences may be saved in your browser. Your chosen location, basket quantities and questions are sent to the relevant application services when you use those features. Precise geolocation is optional. Selecting the weather-based appearance option may request browser location permission and send the coordinates to Open-Meteo for local weather. The default local-time appearance does not require geolocation. Do not include personal or sensitive information in questions.</p>
+<p>When AI is enabled, the service sends the question and relevant market evidence to the configured model provider. Hosting and model providers may process requests and operational logs under their own policies. Clearing this site's browser data removes browser-stored preferences and basket lists.</p>
+<p>These are current feature-level disclosures, not a verified statement about provider retention or a full legal privacy policy. Review hosting and model-provider settings before public launch.</p></section>
+<section><h2>Corrections and permitted use</h2>
+<p>Check the original publisher's report and license before relying on, sharing, or commercially reusing a price. Market records may be late, incomplete or revised. AI answers are informational, not guaranteed explanations of price movements.</p>
+<p><a href="https://github.com/venkat5203/pricepath-india/issues">Report a source or calculation issue on GitHub</a>. Include the commodity, location, observation date and source link; avoid personal details in public issues.</p></section>
+<section><h2>Optional answer feedback</h2><p>When feedback is available, a vote stores a random answer-vote ID, broad response type, rating and UTC day. Records older than 90 days are pruned when new feedback arrives. It does not store question text, answer text, location or IP address in the feedback table. Votes are voluntary, bounded and not representative survey evidence.</p></section></main><script src="/trust.js" defer></script></body></html>
